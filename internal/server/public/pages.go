@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	installCommand = "curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench --ui"
-	publishCommand = "curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench --submit"
+	// installCommand is shown with a mode flag: --ui or --submit.
+	installCommand = "curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench"
 )
 
 var funcs = template.FuncMap{
@@ -48,7 +48,6 @@ func parsePage(name string) *template.Template {
 
 type indexView struct {
 	Command   string
-	Publish   string
 	SKUs      []store.SKUCount
 	Selected  string
 	Results   []store.Summary
@@ -73,7 +72,7 @@ func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	}
 	setPublicCaching(w)
 	h.render(w, r, indexTmpl, http.StatusOK, indexView{
-		Command: installCommand, Publish: publishCommand, SKUs: skus, Selected: sku, Results: pg.Items,
+		Command: installCommand, SKUs: skus, Selected: sku, Results: pg.Items,
 		Total: pg.Total, SignupURL: h.cfg.SignupURL,
 	})
 }
