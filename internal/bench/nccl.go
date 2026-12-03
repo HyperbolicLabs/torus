@@ -26,6 +26,7 @@ type NCCLOptions struct {
 	MinBytes  string
 	MaxBytes  string
 	Iters     int
+	Warmup    int // nccl-tests -w; 0 for nccl.Config's default
 	TestsDir  string
 	CacheDir  string
 	Collect   collect.Options
@@ -153,8 +154,8 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 		fmt.Fprintf(o.Log, "baseline all_reduce on each host\n")
 		base := make([]*v1alpha1.NCCLRun, len(hosts))
 		err := parallel(hosts, func(i int, h string) error {
-			cmd := fmt.Sprintf("%s%s bench nccl --single-node --json --ops all_reduce --nccl-tests-dir %s --min-bytes %s --max-bytes %s --iters %d%s 2>/dev/null",
-				forwardedEnv(os.Environ()), o.RemoteBin, shellQuote(bin), shellQuote(o.MinBytes), shellQuote(o.MaxBytes), o.Iters, collectFlags(o.Collect))
+			cmd := fmt.Sprintf("%s%s bench nccl --single-node --json --ops all_reduce --nccl-tests-dir %s --min-bytes %s --max-bytes %s --iters %d --warmup %d%s 2>/dev/null",
+				forwardedEnv(os.Environ()), o.RemoteBin, shellQuote(bin), shellQuote(o.MinBytes), shellQuote(o.MaxBytes), o.Iters, o.Warmup, collectFlags(o.Collect))
 			out, err := o.SSH.Run(ctx, h, cmd)
 			if err != nil {
 				return err
@@ -186,7 +187,7 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 }
 
 func (o NCCLOptions) config(build nccl.Build, gpus int, hosts []string) nccl.Config {
-	c := nccl.Config{Build: build, GPUs: gpus, Hosts: hosts, MinBytes: o.MinBytes, MaxBytes: o.MaxBytes, Iters: o.Iters}
+	c := nccl.Config{Build: build, GPUs: gpus, Hosts: hosts, MinBytes: o.MinBytes, MaxBytes: o.MaxBytes, Iters: o.Iters, Warmup: o.Warmup}
 	if len(hosts) > 1 {
 		c.RshArgs = o.SSH.MPIRshArgs()
 	}

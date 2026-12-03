@@ -192,11 +192,11 @@ func TestCommand(t *testing.T) {
 		wantErr string
 	}{
 		{"plain build on one host runs directly", plain, nil, false,
-			"/nt/all_reduce_perf -b 8 -e 8G -f 2 -g 8 -n 20 -c 1", ""},
+			"/nt/all_reduce_perf -b 8 -e 8G -f 2 -g 8 -w 5 -n 20 -c 1", ""},
 		{"MPI build on one host: one process via mpirun, unbound", mpi, nil, true,
-			"mpirun -np 1 --bind-to none --mca oob_tcp_if_include 127.0.0.0/8 --mca btl_tcp_if_include 127.0.0.0/8 --allow-run-as-root /nt/all_reduce_perf -b 8 -e 8G -f 2 -g 8 -n 20 -c 1", ""},
+			"mpirun -np 1 --bind-to none --mca oob_tcp_if_include 127.0.0.0/8 --mca btl_tcp_if_include 127.0.0.0/8 --allow-run-as-root /nt/all_reduce_perf -b 8 -e 8G -f 2 -g 8 -w 5 -n 20 -c 1", ""},
 		{"MPI build across hosts: a rank per GPU", mpi, []string{"a", "b"}, false,
-			"mpirun -np 16 -H a:8,b:8 --map-by ppr:8:node --bind-to none -x NCCL_DEBUG=VERSION -x PATH -x LD_LIBRARY_PATH /nt/all_reduce_perf -b 8 -e 8G -f 2 -g 1 -n 20 -c 1", ""},
+			"mpirun -np 16 -H a:8,b:8 --map-by ppr:8:node --bind-to none -x NCCL_DEBUG=VERSION -x PATH -x LD_LIBRARY_PATH /nt/all_reduce_perf -b 8 -e 8G -f 2 -g 1 -w 10 -n 20 -c 1", ""},
 		{"plain build across hosts is refused", plain, []string{"a", "b"}, false, "", "built without MPI"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -213,5 +213,20 @@ func TestCommand(t *testing.T) {
 				t.Errorf("got  %s (%v)\nwant %s", got, err, c.want)
 			}
 		})
+	}
+}
+
+func TestWarmup(t *testing.T) {
+	for _, tc := range []struct {
+		c    Config
+		want int
+	}{
+		{Config{Hosts: []string{"a"}}, warmupOneHost},
+		{Config{Hosts: []string{"a", "b"}}, warmupAcrossHost},
+		{Config{Hosts: []string{"a", "b"}, Warmup: 3}, 3},
+	} {
+		if got := tc.c.warmup(); got != tc.want {
+			t.Errorf("%+v: warmup %d, want %d", tc.c, got, tc.want)
+		}
 	}
 }
