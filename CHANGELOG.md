@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/HyperbolicLabs/torus/compare/v0.3.0...v0.3.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **web:** center the docs page on wide screens ([#31](https://github.com/HyperbolicLabs/torus/issues/31)) ([62c2e3e](https://github.com/HyperbolicLabs/torus/commit/62c2e3e42df5e242f86df8345a1650fc968a22c1))
+
 ## [0.3.0](https://github.com/HyperbolicLabs/torus/compare/v0.2.2...v0.3.0) (2026-12-03)
 
 
