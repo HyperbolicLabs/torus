@@ -5,6 +5,7 @@
 package cpuid
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -87,3 +88,36 @@ func Masked(brand string) bool {
 }
 
 var maskedBrand = regexp.MustCompile(`^[0-9a-fA-F]{1,2}/[0-9a-fA-F]{1,2}$`)
+
+var (
+	brandNoise = regexp.MustCompile(`\((R|TM|tm)\)|\bCPU\b|@.*$|\d+-Core|\bProcessor\b`)
+	spaces     = regexp.MustCompile(`\s+`)
+)
+
+// Name is the name to show for a CPU: the tidied brand string or, when a
+// hypervisor masked it, the product line and microarchitecture derived from
+// the CPUID numbers, e.g. "Intel Xeon (Sapphire Rapids)". It returns "" when
+// nothing identifies the CPU.
+func Name(brand, vendor string, family, model int) string {
+	if !Masked(brand) {
+		return truncate(strings.TrimSpace(spaces.ReplaceAllString(brandNoise.ReplaceAllString(brand, " "), " ")), 64)
+	}
+	arch := Microarchitecture(vendor, family, model)
+	line := map[string]string{Intel: "Intel Xeon", AMD: "AMD EPYC"}[vendor]
+	switch {
+	case arch != "" && line != "":
+		return line + " (" + arch + ")"
+	case arch != "":
+		return arch
+	case line != "":
+		return fmt.Sprintf("%s (family %d, model %#x)", line, family, model)
+	}
+	return ""
+}
+
+func truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
