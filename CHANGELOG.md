@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/HyperbolicLabs/torus/compare/v0.1.0...v0.1.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **web:** all_reduce column stays on screen on phones ([#13](https://github.com/HyperbolicLabs/torus/issues/13)) ([249c56c](https://github.com/HyperbolicLabs/torus/commit/249c56c7080fb8bcffa04dc5c2f4eecb3f6905a8))
+* **web:** install command wraps on phones; brighter torus on small screens ([#11](https://github.com/HyperbolicLabs/torus/issues/11)) ([507f7e0](https://github.com/HyperbolicLabs/torus/commit/507f7e088bd1c858eb76a124d9fd8f37e8847b1f))
+
 ## 0.1.0 (2026-12-03)
 
 
