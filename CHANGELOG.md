@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/HyperbolicLabs/torus/compare/v0.2.2...v0.3.0) (2026-12-03)
+
+
+### Features
+
+* **server:** classify results with rules; unrank what isn't comparable ([#30](https://github.com/HyperbolicLabs/torus/issues/30)) ([6b17c6f](https://github.com/HyperbolicLabs/torus/commit/6b17c6f54152da724879c76bab8d014d4fc0da57))
+* **web:** Hyperbolic favicon ([#28](https://github.com/HyperbolicLabs/torus/issues/28)) ([e9b7df9](https://github.com/HyperbolicLabs/torus/commit/e9b7df9d1c89054ad1e6135a7c30fdc994493810))
+
 ## [0.2.2](https://github.com/HyperbolicLabs/torus/compare/v0.2.1...v0.2.2) (2026-12-03)
 
 
