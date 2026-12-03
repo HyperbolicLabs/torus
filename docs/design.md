@@ -109,7 +109,15 @@ Production runs the exact public image with nothing Hyperbolic-specific
 compiled in or called out to. Abuse control is a deployment concern: rate
 limits and reputation sit at the operator's edge (a cache or rate-limiting
 proxy in front of the server). The server stores no data derived from
-client IP addresses. Its integration point for operators is the **admin API** (loopback-only,
+client IP addresses. What the server guarantees on its own, behind any edge,
+is that no single request costs much: a document is bounded in size (8 MiB
+decoded, gzip accepted) and in every part (hosts, runs, rows, strings;
+`validate`), only its schema's fields are stored, a replica decodes at most
+two submissions at once, every request has a deadline that its queries
+share, queries have a statement timeout, and readiness has its own
+connection so a busy pool can't take every replica out. A copy of a
+document grants nothing: a repeat gets no manage token, and a deleted
+document can't be posted again. Its integration point for operators is the **admin API** (loopback-only,
 see `docs/api-boundary.md`): list, review, hide and delete results. Any
 operator's moderation tooling, ours included, builds on that.
 

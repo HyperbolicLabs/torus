@@ -15,7 +15,9 @@ type Memory struct {
 	mu         sync.Mutex
 	subs       []NewSubmission // in insertion order
 	tombstones map[string]Tombstone
-	actions    []AdminAction
+	// deletedDigests holds the payload digests of deleted submissions.
+	deletedDigests map[string]bool
+	actions        []AdminAction
 }
 
 // Tombstone records a deleted submission.
@@ -25,7 +27,9 @@ type Tombstone struct{ Actor, Reason string }
 type AdminAction struct{ Actor, Action, SubmissionID, Reason string }
 
 // NewMemory returns an empty in-memory store.
-func NewMemory() *Memory { return &Memory{tombstones: map[string]Tombstone{}} }
+func NewMemory() *Memory {
+	return &Memory{tombstones: map[string]Tombstone{}, deletedDigests: map[string]bool{}}
+}
 
 func clone(s NewSubmission) NewSubmission {
 	s.Payload = slices.Clone(s.Payload)
@@ -43,9 +47,11 @@ func (m *Memory) find(id string) int {
 func (m *Memory) Create(_ context.Context, s *NewSubmission) (string, string, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for i, e := range m.subs {
+	if m.deletedDigests[s.PayloadDigest] {
+		return "", "", false, ErrGone
+	}
+	for _, e := range m.subs {
 		if e.PayloadDigest == s.PayloadDigest {
-			m.subs[i].Private.ManageTokenHash = s.Private.ManageTokenHash
 			return e.ID, e.Status, false, nil
 		}
 	}
@@ -118,7 +124,7 @@ func (m *Memory) List(_ context.Context, f ListFilter) (Page, error) {
 	if f.Sort == SortBusBW {
 		sort.SliceStable(all, func(i, j int) bool { return all[i].AllReducePeakBusBW > all[j].AllReducePeakBusBW })
 	}
-	pg := Page{Items: all, Total: len(all)}
+	pg := Page{Items: all, Total: min(len(all), MaxPageTotal)}
 	if f.Limit > 0 && len(all) > f.Limit {
 		pg.Items = all[:f.Limit]
 	}
@@ -206,6 +212,7 @@ func (m *Memory) DeleteByOwner(_ context.Context, id, tokenHash string) error {
 
 func (m *Memory) delete(i int, actor, reason string) {
 	m.tombstones[m.subs[i].ID] = Tombstone{Actor: actor, Reason: reason}
+	m.deletedDigests[m.subs[i].PayloadDigest] = true
 	m.subs = slices.Delete(m.subs, i, i+1)
 }
 

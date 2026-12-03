@@ -31,7 +31,22 @@ import (
 )
 
 const (
-	maxSubmissionBytes = 4 << 20
+	// maxSubmissionBytes caps a submission's document, after any gzip
+	// Content-Encoding is undone. Real documents are about 85 KB for one
+	// host and 120 KB for two, and add about 15 KB per host (its inventory
+	// and baseline run): the cap leaves room for the largest cluster
+	// validate allows (maxHosts). Hosts repeat each other, so a client
+	// sends large documents gzipped and the upload stays small.
+	maxSubmissionBytes = 8 << 20
+	// maxConcurrentSubmits bounds the memory submissions can take at once,
+	// per replica: the largest document validate allows (256 hosts) costs
+	// about 110 MiB of allocations to decode, check and store
+	// (TestLargestClusterFits measures one). A submission past it is told to retry; the CLI posts once per
+	// run, so real traffic never comes close.
+	maxConcurrentSubmits = 2
+	// requestTimeout bounds every request's work, database queries
+	// included (they use the request's context).
+	requestTimeout = 20 * time.Second
 	// publicListLimit caps anonymous list reads, on the page and in the API
 	// alike. Every result stays reachable by its link; seeing the full list
 	// is what an account is for (see Config.SignupURL).
@@ -58,6 +73,8 @@ type handler struct {
 	cfg  Config
 	log  *slog.Logger
 	keys keys
+	// submitting holds a slot per submission being processed.
+	submitting chan struct{}
 	// site is this deployment's URL as shown in commands; install is
 	// install.sh pointed at it.
 	site    string
@@ -77,11 +94,12 @@ func New(st store.Public, cfg Config) http.Handler {
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	h := &handler{
-		st:   st,
-		cfg:  cfg,
-		log:  cfg.Logger,
-		keys: newKeys(cfg.Pepper),
-		site: siteURL(cfg.BaseURL),
+		st:         st,
+		cfg:        cfg,
+		log:        cfg.Logger,
+		keys:       newKeys(cfg.Pepper),
+		submitting: make(chan struct{}, maxConcurrentSubmits),
+		site:       siteURL(cfg.BaseURL),
 	}
 	h.install = installFor(h.site)
 	mux := http.NewServeMux()
@@ -101,7 +119,18 @@ func New(st store.Public, cfg Config) http.Handler {
 	mux.HandleFunc("GET /favicon.ico", faviconICO)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /readyz", h.readyz)
-	return securityHeaders(mux)
+	return securityHeaders(withTimeout(mux, requestTimeout))
+}
+
+// withTimeout gives each request a deadline. Handlers pass the request's
+// context to the store, so slow queries end with it and free their
+// connection; http.Server's WriteTimeout alone would not stop them.
+func withTimeout(h http.Handler, d time.Duration) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), d)
+		defer cancel()
+		h.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 // Public response types. Keep these explicit: adding a stored column must
@@ -114,8 +143,9 @@ type submitResponse struct {
 	// Notes say why an unranked result is not on the public list.
 	Notes []string `json:"notes,omitempty"`
 	// ManageToken deletes the submission (DELETE /v1/submissions/{id}).
-	// It is shown once; the server keeps only its hash.
-	ManageToken string `json:"manageToken"`
+	// It is shown once, when the submission is created; the server keeps
+	// only its hash. A repeat of a stored document gets none.
+	ManageToken string `json:"manageToken,omitempty"`
 }
 
 // ResultCard is one entry of the public result list.
@@ -157,13 +187,17 @@ type listResponse[T any] struct {
 }
 
 func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
-	body, ok := httpx.ReadBody(w, r, maxSubmissionBytes)
-	if !ok {
+	w.Header().Set("Cache-Control", "no-store") // the response carries a manage token
+	select {
+	case h.submitting <- struct{}{}:
+		defer func() { <-h.submitting }()
+	default:
+		w.Header().Set("Retry-After", "5")
+		httpx.WriteError(w, http.StatusServiceUnavailable, "busy; retry shortly")
 		return
 	}
 	var sub v1alpha1.Submission
-	if err := json.Unmarshal(body, &sub); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+	if !httpx.ReadJSON(w, r, maxSubmissionBytes, &sub) {
 		return
 	}
 	if err := validate(&sub); err != nil {
@@ -174,9 +208,17 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	payload, privDigests, err := h.keys.sanitize(body)
+	// The stored document is the schema's fields only, re-encoded: fields
+	// this server doesn't know are dropped rather than published, and two
+	// bodies that say the same thing are the same document for dedupe.
+	canonical, err := json.Marshal(&sub)
 	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		h.serverError(w, r, err)
+		return
+	}
+	payload, privDigests, err := h.keys.sanitize(canonical)
+	if err != nil {
+		h.serverError(w, r, err)
 		return
 	}
 	a, err := classify(payload)
@@ -185,7 +227,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := newManageToken()
-	bodySum := sha256.Sum256(body)
+	bodySum := sha256.Sum256(canonical)
 	now := h.cfg.Now().UTC()
 
 	ns := &store.NewSubmission{
@@ -224,17 +266,26 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		ns.MemoryBytes = m.TotalBytes
 	}
 	id, status, created, err := h.st.Create(r.Context(), ns)
+	if errors.Is(err, store.ErrGone) {
+		httpx.WriteError(w, http.StatusGone, "this document was submitted and then deleted; run the benchmark again to submit a new result")
+		return
+	}
 	if err != nil {
 		h.serverError(w, r, err)
 		return
 	}
+	// Counts, not the messages: a document can produce one per run.
 	h.log.Info("submission", "id", id, "status", status, "created", created, "sku", ns.SKU,
-		"nodes", ns.Nodes, "check_failures", a.Reasons, "notes", a.Notes)
-	code := http.StatusCreated
+		"nodes", ns.Nodes, "check_failures", len(a.Reasons), "notes", len(a.Notes))
+	resp := submitResponse{ID: id, URL: h.resultURL(r, id), Status: status, Notes: notesFor(status, a)}
 	if !created {
-		code = http.StatusOK // identical document: same id, fresh manage token
+		// The same document again: same result, and no token. Only the
+		// first submitter controls it.
+		httpx.WriteJSON(w, http.StatusOK, resp)
+		return
 	}
-	httpx.WriteJSON(w, code, submitResponse{ID: id, URL: h.resultURL(r, id), Status: status, Notes: notesFor(status, a), ManageToken: token})
+	resp.ManageToken = token
+	httpx.WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (h *handler) deleteSubmission(w http.ResponseWriter, r *http.Request) {
@@ -415,7 +466,9 @@ func (h *handler) resultURL(r *http.Request, id string) string {
 }
 
 func (h *handler) serverError(w http.ResponseWriter, r *http.Request, err error) {
-	h.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	// The route pattern, not the path: a path can hold an unlisted
+	// result's id, which works as its access link.
+	h.log.Error("request failed", "method", r.Method, "route", r.Pattern, "err", err)
 	httpx.WriteError(w, http.StatusInternalServerError, "internal error")
 }
 

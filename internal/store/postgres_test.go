@@ -94,15 +94,16 @@ func TestPostgres(t *testing.T) {
 			t.Fatalf("create %s: created=%v err=%v", s.ID, created, err)
 		}
 	}
-	// Same payload digest: existing id, token replaced.
+	// Same payload digest: existing id, and nothing changes: the first
+	// manage token still rules.
 	dup := sub("zzz", "d1", StatusListed, t0, 1)
 	dup.Private.ManageTokenHash = "tok-new"
 	id, status, created, err := p.Create(ctx, dup)
 	if err != nil || created || id != "a" || status != StatusListed {
 		t.Fatalf("dedupe: %s %s %v %v", id, status, created, err)
 	}
-	if err := p.DeleteByOwner(ctx, "a", "tok-a"); !errors.Is(err, ErrForbidden) {
-		t.Errorf("old token: %v", err)
+	if err := p.DeleteByOwner(ctx, "a", "tok-new"); !errors.Is(err, ErrForbidden) {
+		t.Errorf("repeat's token: %v", err)
 	}
 
 	pg, err := p.List(ctx, ListFilter{Limit: 10})
@@ -171,14 +172,18 @@ func TestPostgres(t *testing.T) {
 		t.Errorf("status of missing: %v", err)
 	}
 
-	if err := p.DeleteByOwner(ctx, "a", "tok-new"); err != nil {
+	if err := p.DeleteByOwner(ctx, "a", "tok-a"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Get(ctx, "a"); !errors.Is(err, ErrGone) {
 		t.Errorf("deleted get: %v", err)
 	}
-	if err := p.DeleteByOwner(ctx, "a", "tok-new"); !errors.Is(err, ErrGone) {
+	if err := p.DeleteByOwner(ctx, "a", "tok-a"); !errors.Is(err, ErrGone) {
 		t.Errorf("second delete: %v", err)
+	}
+	// The deleted document can't come back under a new id.
+	if _, _, _, err := p.Create(ctx, sub("a2", "d1", StatusListed, t0, 1)); !errors.Is(err, ErrGone) {
+		t.Errorf("re-create deleted document: %v", err)
 	}
 	if err := p.AdminDelete(ctx, "q", "alice", "abuse"); err != nil {
 		t.Fatal(err)

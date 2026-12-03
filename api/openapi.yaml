@@ -47,7 +47,11 @@ paths:
       operationId: createSubmission
       summary: Submit a benchmark result
       description: |
-        Accepts one submission. The request body may be at most 4 MiB.
+        Accepts one submission. The request body may be at most 2 MiB, and
+        the document must stay within the server's limits (at most 64 hosts,
+        128 rows per run, bounded string lengths, version-shaped version
+        fields); see `validate` in the server. Fields the schema doesn't
+        define are dropped, not stored.
 
         Authentication is optional. Anonymous submissions are accepted but rate
         limited. A bearer token is reserved for the future registered tier and
@@ -57,7 +61,9 @@ paths:
         on the public list (`listed`) or held back pending checks
         (`quarantined`, reachable only by its URL). The response's
         `manageToken` is the only way to delete the submission later; it is
-        returned once and never shown again.
+        returned once, on creation, and never shown again. Posting a document
+        that is already stored returns 200 with its id and status and no
+        `manageToken`.
       security:
         - {}
         - bearerAuth: []
@@ -74,10 +80,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SubmissionCreated"
+        "200":
+          description: The same document is already stored. No `manageToken`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionCreated"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "410":
+          description: This document was submitted and then deleted; it can't be submitted again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "413":
-          description: The request body is larger than 4 MiB.
+          description: The request body is larger than 2 MiB.
           content:
             application/json:
               schema:
@@ -90,6 +108,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The server is busy with other submissions; retry after `Retry-After` seconds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/submissions/{id}:
     delete:
       tags: [submissions]
@@ -354,7 +378,7 @@ components:
       description: Why an unranked result is not on the public list. Absent for other statuses.
     SubmissionCreated:
       type: object
-      required: [id, url, status, manageToken]
+      required: [id, url, status]
       properties:
         id:
           type: string

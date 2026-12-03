@@ -18,13 +18,18 @@ duration and a request ID. A test asserts that the public mux serves no
 
 - `submissions`: public columns only, plus `status` (`listed | unranked |
   quarantined | hidden`), `notes` (public reasons a result is unranked) and
-  `payload_digest` (sha256 of the received body, UNIQUE). An
-  identical re-POST returns the same id with a fresh manage token. Ids are
-  128 random bits, base32 (26 chars), unrelated to the payload digest.
+  `payload_digest` (sha256 of the stored document, UNIQUE). The stored
+  document is the submission re-encoded with the schema's fields only, so
+  bodies that differ only in formatting or unknown fields are the same
+  document. A repeat returns 200 with the same id and status and **no**
+  manage token: the token issued first is never replaced, so a copy of a
+  document grants no control over it. Ids are 128 random bits, base32
+  (26 chars), unrelated to the payload digest.
 - `submission_private`: `manage_token_hash`, `check_failures`,
   `private_digests`. Only the admin listener reads it; the public listener
   gets a `store.Public`, which has no method that returns private columns.
-- `tombstones(id, deleted_at, actor, reason)`; a GET of a deleted id is 410.
+- `tombstones(id, deleted_at, actor, reason, payload_digest)`; a GET of a
+  deleted id is 410, and so is a POST of a deleted document.
 - `admin_actions(id, at, actor, action, submission_id, reason)`, append-only.
 
 ## Keys
@@ -43,7 +48,9 @@ the admin API. The server stores no data derived from client IP addresses.
 
 ## Public API
 
-- `POST /v1/submissions` → 201 (200 on an identical re-POST)
+- `POST /v1/submissions` → 201; 200 for a document already stored (no
+  manage token); 410 for a deleted one; 413 over 2 MiB; 503 with
+  `Retry-After` when the replica is busy with other submissions
   `{id, url, status, manageToken}`. `manageToken` (`tmt_` + base64url of 32
   random bytes) is shown once; only its sha256 is kept.
 - `DELETE /v1/submissions/{id}` with `Authorization: Bearer tmt_…` → 204;

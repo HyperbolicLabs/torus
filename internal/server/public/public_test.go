@@ -2,6 +2,8 @@ package public
 
 import (
 	"bytes"
+	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +30,15 @@ func golden(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// runs returns a decoded document's runs.
+func runs(d map[string]any) []map[string]any {
+	var out []map[string]any
+	for _, r := range d["runs"].([]any) {
+		out = append(out, r.(map[string]any))
+	}
+	return out
 }
 
 // mutate decodes the golden payload, applies f and re-encodes it.
@@ -300,6 +312,33 @@ func TestRejects(t *testing.T) {
 			d["metadata"].(map[string]any)["labels"] = map[string]any{"provider": "a b"}
 		}), 422},
 		"too big": {bytes.Repeat([]byte(" "), maxSubmissionBytes+1), 413},
+		"huge value": {mutate(t, func(d map[string]any) {
+			runs(d)[0]["rows"].([]any)[0].(map[string]any)["outOfPlace"].(map[string]any)["busBwGBps"] = 1.7e308
+		}), 400},
+		"too many runs": {mutate(t, func(d map[string]any) {
+			r := d["runs"].([]any)
+			for len(r) <= maxRuns {
+				r = append(r, r[0])
+			}
+			d["runs"] = r
+		}), 400},
+		"too many rows": {mutate(t, func(d map[string]any) {
+			rows := runs(d)[0]["rows"].([]any)
+			for len(rows) <= maxRowsPerRun {
+				rows = append(rows, rows[0])
+			}
+			runs(d)[0]["rows"] = rows
+		}), 400},
+		"long driver": {mutate(t, func(d map[string]any) {
+			d["environment"].(map[string]any)["driver"] = strings.Repeat("9", 65)
+		}), 400},
+		"link in a version": {mutate(t, func(d map[string]any) {
+			d["environment"].(map[string]any)["ncclVersion"] = "see https://spam.example"
+		}), 400},
+		"control characters": {mutate(t, func(d map[string]any) {
+			d["environment"].(map[string]any)["os"] = "Ubuntu\x1b[31m"
+		}), 400},
+		"bad op": {mutate(t, func(d map[string]any) { runs(d)[0]["op"] = "<script>" }), 400},
 	} {
 		rec := f.do("POST", "/v1/submissions", tc.body)
 		if rec.Code != tc.code {
@@ -314,18 +353,34 @@ func TestRejects(t *testing.T) {
 func TestDedupeAndDelete(t *testing.T) {
 	f := newFixture(t)
 	first := f.submit(t, golden(t), http.StatusCreated)
+	if first.ManageToken == "" {
+		t.Fatal("no manage token on create")
+	}
+	// Posting the same document again, as anyone holding a copy could,
+	// finds the same result and grants nothing.
 	again := f.submit(t, golden(t), http.StatusOK)
-	if again.ID != first.ID || again.ManageToken == first.ManageToken {
+	if again.ID != first.ID || again.ManageToken != "" {
 		t.Fatalf("dedupe: %+v vs %+v", again, first)
+	}
+	// The same document with different whitespace and an unknown field is
+	// still the same document.
+	var doc map[string]any
+	if err := json.Unmarshal(golden(t), &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["extra"] = map[string]any{"spam": "https://spam.example"}
+	reformatted, _ := json.MarshalIndent(doc, "", "    ")
+	if same := f.submit(t, reformatted, http.StatusOK); same.ID != first.ID || same.ManageToken != "" {
+		t.Fatalf("reformatted copy: %+v", same)
 	}
 	path := "/v1/submissions/" + first.ID
 	if rec := f.do("DELETE", path, nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("no token = %d", rec.Code)
 	}
-	if rec := f.do("DELETE", path, nil, "Authorization", "Bearer "+first.ManageToken); rec.Code != http.StatusForbidden {
-		t.Errorf("superseded token = %d, want 403", rec.Code)
+	if rec := f.do("DELETE", path, nil, "Authorization", "Bearer "+newManageToken()); rec.Code != http.StatusForbidden {
+		t.Errorf("wrong token = %d, want 403", rec.Code)
 	}
-	if rec := f.do("DELETE", path, nil, "Authorization", "Bearer "+again.ManageToken); rec.Code != http.StatusNoContent {
+	if rec := f.do("DELETE", path, nil, "Authorization", "Bearer "+first.ManageToken); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d: %s", rec.Code, rec.Body)
 	}
 	for _, p := range []string{"/v1/results/" + first.ID, "/v1/results/" + first.ID + "/raw", "/r/" + first.ID} {
@@ -333,8 +388,12 @@ func TestDedupeAndDelete(t *testing.T) {
 			t.Errorf("GET %s = %d, want 410", p, rec.Code)
 		}
 	}
-	if rec := f.do("DELETE", path, nil, "Authorization", "Bearer "+again.ManageToken); rec.Code != http.StatusGone {
+	if rec := f.do("DELETE", path, nil, "Authorization", "Bearer "+first.ManageToken); rec.Code != http.StatusGone {
 		t.Errorf("second delete = %d, want 410", rec.Code)
+	}
+	// A deleted document stays deleted.
+	if rec := f.do("POST", "/v1/submissions", golden(t)); rec.Code != http.StatusGone {
+		t.Errorf("re-POST after delete = %d, want 410: %s", rec.Code, rec.Body)
 	}
 	if rec := f.do("GET", "/v1/results/nope", nil); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown id = %d", rec.Code)
@@ -558,4 +617,170 @@ func TestFavicon(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=86400" {
 		t.Errorf("/favicon.ico Cache-Control = %q", got)
 	}
+}
+
+// largestCluster is the two-node golden payload grown to maxHosts hosts,
+// each with its baseline run: the biggest document torus should produce.
+func largestCluster(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("../../../testdata/payloads/h200-sxm-2x8gpu.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d map[string]any
+	if err := json.Unmarshal(b, &d); err != nil {
+		t.Fatal(err)
+	}
+	hosts, rs := d["hosts"].([]any), d["runs"].([]any)
+	baseline := rs[0]
+	for len(hosts) < maxHosts {
+		hosts = append(hosts, hosts[0])
+		rs = append(rs, baseline)
+	}
+	d["hosts"], d["runs"] = hosts, rs
+	out, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// The limits admit the largest cluster with room to spare, and one such
+// submission costs a bounded amount of memory, which with
+// maxConcurrentSubmits bounds what submissions can take from a replica.
+func TestLargestClusterFits(t *testing.T) {
+	body := largestCluster(t)
+	if len(body) > maxSubmissionBytes*3/4 {
+		t.Errorf("%d hosts take %d bytes, too close to the %d byte cap", maxHosts, len(body), maxSubmissionBytes)
+	}
+	f := newFixture(t)
+	// Sent the way the CLI sends it: gzipped, and far smaller.
+	zbuf := gzipBytes(t, body)
+	t.Logf("%d hosts: %d KiB gzipped", maxHosts, zbuf.Len()>>10)
+	if zbuf.Len() > len(body)/5 {
+		t.Errorf("gzip only took %d KiB to %d KiB", len(body)>>10, zbuf.Len()>>10)
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	rec := f.do("POST", "/v1/submissions", zbuf.Bytes(), "Content-Encoding", "gzip")
+	runtime.ReadMemStats(&after)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("largest cluster = %d: %s", rec.Code, rec.Body)
+	}
+	alloc := after.TotalAlloc - before.TotalAlloc
+	t.Logf("%d hosts: %d KiB body, %d MiB allocated", maxHosts, len(body)>>10, alloc>>20)
+	if alloc > 256<<20 {
+		t.Errorf("one submission allocated %d MiB", alloc>>20)
+	}
+	var r submitResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&before)
+	page := f.do("GET", "/r/"+r.ID, nil)
+	runtime.ReadMemStats(&after)
+	t.Logf("its page: %d KiB, %d MiB allocated", page.Body.Len()>>10, (after.TotalAlloc-before.TotalAlloc)>>20)
+	if page.Code != http.StatusOK || page.Body.Len() > 1<<20 {
+		t.Errorf("page = %d, %d bytes", page.Code, page.Body.Len())
+	}
+}
+
+// Fields the schema doesn't define are not stored or served, and NCCL
+// variables are NCCL's only.
+func TestStoredDocumentIsSchemaOnly(t *testing.T) {
+	f := newFixture(t)
+	r := f.submit(t, mutate(t, func(d map[string]any) {
+		d["extra"] = map[string]any{"spam": "https://spam.example"}
+		d["environment"].(map[string]any)["ncclVariables"] = map[string]any{
+			"NCCL_ALGO": "Ring", "NCCL_SOCKET_IFNAME": "eth0", "HTTP_PROXY": "x"}
+	}), http.StatusCreated)
+	raw := f.do("GET", "/v1/results/"+r.ID+"/raw", nil).Body.String()
+	for _, bad := range []string{"spam.example", "HTTP_PROXY", "eth0"} {
+		if strings.Contains(raw, bad) {
+			t.Errorf("stored document contains %q", bad)
+		}
+	}
+	if !strings.Contains(raw, `"NCCL_ALGO":"Ring"`) {
+		t.Error("NCCL_ALGO not kept")
+	}
+}
+
+// A request's context ends at requestTimeout, so its queries do too.
+func TestRequestsHaveDeadline(t *testing.T) {
+	var deadline time.Time
+	h := withTimeout(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		deadline, _ = r.Context().Deadline()
+	}), time.Minute)
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+	if d := time.Until(deadline); d <= 0 || d > time.Minute {
+		t.Errorf("deadline in %v", d)
+	}
+}
+
+// blockingStore holds every Create until release is closed.
+type blockingStore struct {
+	*store.Memory
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b blockingStore) Create(ctx context.Context, s *store.NewSubmission) (string, string, bool, error) {
+	b.entered <- struct{}{}
+	<-b.release
+	return b.Memory.Create(ctx, s)
+}
+
+// Submissions past maxConcurrentSubmits are told to retry.
+func TestSubmitConcurrencyLimit(t *testing.T) {
+	st := blockingStore{store.NewMemory(), make(chan struct{}), make(chan struct{})}
+	h := New(st, Config{BaseURL: baseURL, Pepper: []byte("p"), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	post := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/submissions", bytes.NewReader(golden(t))))
+		return rec
+	}
+	done := make(chan int, maxConcurrentSubmits)
+	for range maxConcurrentSubmits {
+		go func() { done <- post().Code }()
+		<-st.entered
+	}
+	if rec := post(); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("over the limit = %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	close(st.release)
+	for range maxConcurrentSubmits {
+		if code := <-done; code != http.StatusCreated && code != http.StatusOK {
+			t.Errorf("held submission = %d", code)
+		}
+	}
+}
+
+// gzip lifts the transfer size, never the document size, and other
+// encodings are refused.
+func TestSubmitEncodings(t *testing.T) {
+	f := newFixture(t)
+	bomb := gzipBytes(t, bytes.Repeat([]byte(" "), maxSubmissionBytes+1))
+	if rec := f.do("POST", "/v1/submissions", bomb.Bytes(), "Content-Encoding", "gzip"); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("expands past the cap = %d, want 413", rec.Code)
+	}
+	if rec := f.do("POST", "/v1/submissions", []byte("not gzip"), "Content-Encoding", "gzip"); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad gzip = %d, want 400", rec.Code)
+	}
+	if rec := f.do("POST", "/v1/submissions", golden(t), "Content-Encoding", "br"); rec.Code != http.StatusUnsupportedMediaType {
+		t.Errorf("br = %d, want 415", rec.Code)
+	}
+}
+
+func gzipBytes(t *testing.T, b []byte) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &buf
 }

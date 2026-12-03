@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,26 +15,62 @@ import (
 // Postgres is a Store backed by PostgreSQL.
 type Postgres struct {
 	pool *pgxpool.Pool
+	// health is a one-connection pool for Ping, so a readiness probe
+	// answers whether the database is reachable, not whether the request
+	// pool happens to be busy. Otherwise a burst of slow requests would
+	// mark every replica unready at once.
+	health *pgxpool.Pool
 }
+
+// Pool defaults, used unless the URL sets them (pool_max_conns, or
+// statement_timeout as a runtime parameter). The cap keeps replicas well
+// inside the server's max_connections however large their node is; the
+// statement timeout bounds any one query, so a pathological request can't
+// hold a connection indefinitely.
+const (
+	defaultMaxConns         = 10
+	defaultStatementTimeout = "5s"
+)
 
 // OpenPostgres connects to url and applies pending migrations.
 func OpenPostgres(ctx context.Context, url string) (*Postgres, error) {
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
 	}
-	if err := Migrate(ctx, pool); err != nil {
+	if !strings.Contains(url, "pool_max_conns") {
+		cfg.MaxConns = defaultMaxConns
+	}
+	if _, ok := cfg.ConnConfig.RuntimeParams["statement_timeout"]; !ok {
+		cfg.ConnConfig.RuntimeParams["statement_timeout"] = defaultStatementTimeout
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	hcfg := cfg.Copy()
+	hcfg.MaxConns, hcfg.MinConns = 1, 0
+	health, err := pgxpool.NewWithConfig(ctx, hcfg)
+	if err != nil {
 		pool.Close()
 		return nil, err
 	}
-	return &Postgres{pool: pool}, nil
+	p := &Postgres{pool: pool, health: health}
+	if err := Migrate(ctx, pool); err != nil {
+		p.Close()
+		return nil, err
+	}
+	return p, nil
 }
 
-// Close releases the connection pool.
-func (p *Postgres) Close() { p.pool.Close() }
+// Close releases the connection pools.
+func (p *Postgres) Close() {
+	p.pool.Close()
+	p.health.Close()
+}
 
 // Ping implements Public.
-func (p *Postgres) Ping(ctx context.Context) error { return p.pool.Ping(ctx) }
+func (p *Postgres) Ping(ctx context.Context) error { return p.health.Ping(ctx) }
 
 // Create implements Public.
 func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status string, created bool, err error) {
@@ -50,6 +87,14 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 		return "", "", false, err
 	}
 	err = pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		var deleted bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tombstones WHERE payload_digest = $1)`,
+			s.PayloadDigest).Scan(&deleted); err != nil {
+			return err
+		}
+		if deleted {
+			return ErrGone
+		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO submissions (id, payload_digest, received_at, status, sku, gpus_per_node,
 				nodes, host_digest, fabric_digest, nccl_version, driver, cpu_model, memory_bytes,
@@ -64,14 +109,9 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 { // identical document already stored
-			if err := tx.QueryRow(ctx, `SELECT id, status FROM submissions WHERE payload_digest = $1`,
-				s.PayloadDigest).Scan(&id, &status); err != nil {
-				return err
-			}
-			_, err := tx.Exec(ctx, `UPDATE submission_private SET manage_token_hash = $2 WHERE id = $1`,
-				id, s.Private.ManageTokenHash)
-			return err
+		if tag.RowsAffected() == 0 { // identical document already stored; change nothing
+			return tx.QueryRow(ctx, `SELECT id, status FROM submissions WHERE payload_digest = $1`,
+				s.PayloadDigest).Scan(&id, &status)
 		}
 		id, status, created = s.ID, s.Status, true
 		_, err = tx.Exec(ctx, `
@@ -131,21 +171,28 @@ func (p *Postgres) List(ctx context.Context, f ListFilter) (Page, error) {
 	if f.Sort == SortBusBW {
 		order = `s.all_reduce_peak_busbw DESC NULLS LAST, ` + order
 	}
-	rows, err := p.pool.Query(ctx, `SELECT `+summaryCols+`, count(*) OVER () FROM submissions s
-		WHERE s.status = 'listed'
+	const where = `s.status = 'listed'
 			AND ($1 = '' OR s.sku = $1)
 			AND ($2 = 0 OR s.nodes = $2)
 			AND ($3 = '' OR s.cpu_model = $3)
-			AND ($4 = 0 OR s.memory_bytes >= $4)
-		ORDER BY `+order+` LIMIT $5`, f.SKU, f.Nodes, f.CPU, f.MinMemoryBytes, f.Limit)
+			AND ($4 = 0 OR s.memory_bytes >= $4)`
+	args := []any{f.SKU, f.Nodes, f.CPU, f.MinMemoryBytes}
+	rows, err := p.pool.Query(ctx, `SELECT `+summaryCols+` FROM submissions s WHERE `+where+`
+		ORDER BY `+order+` LIMIT $5`, append(args, f.Limit)...)
 	if err != nil {
 		return Page{}, err
 	}
 	var pg Page
 	pg.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
 		var s Summary
-		return s, row.Scan(append(summaryDest(&s), &pg.Total)...)
+		return s, row.Scan(summaryDest(&s)...)
 	})
+	if err != nil {
+		return Page{}, err
+	}
+	// Count no further than MaxPageTotal (see Page).
+	err = p.pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM submissions s WHERE `+where+`
+		LIMIT $5) c`, append(args, MaxPageTotal)...).Scan(&pg.Total)
 	return pg, err
 }
 
@@ -211,14 +258,16 @@ func (p *Postgres) DeleteByOwner(ctx context.Context, id, tokenHash string) erro
 // deleteTx removes a submission (private row cascades) and leaves a
 // tombstone.
 func deleteTx(ctx context.Context, tx pgx.Tx, id, actor, reason string) error {
-	tag, err := tx.Exec(ctx, `DELETE FROM submissions WHERE id = $1`, id)
+	var digest string
+	err := tx.QueryRow(ctx, `DELETE FROM submissions WHERE id = $1 RETURNING payload_digest`, id).Scan(&digest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	_, err = tx.Exec(ctx, `INSERT INTO tombstones (id, actor, reason) VALUES ($1, $2, $3)`, id, actor, reason)
+	_, err = tx.Exec(ctx, `INSERT INTO tombstones (id, actor, reason, payload_digest) VALUES ($1, $2, $3, $4)`,
+		id, actor, reason, digest)
 	return err
 }
 

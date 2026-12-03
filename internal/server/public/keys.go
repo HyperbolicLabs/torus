@@ -129,7 +129,11 @@ func (k keys) sanitize(raw []byte) ([]byte, map[string]string, error) {
 		if env, ok := m["environment"].(map[string]any); ok {
 			if vars, ok := env["ncclVariables"].(map[string]any); ok {
 				for name, val := range vars {
-					if v, isString := val.(string); !isString || !ncclVariablePublic(name, v) {
+					v, isString := val.(string)
+					switch {
+					case !strings.HasPrefix(name, "NCCL_"):
+						delete(vars, name) // not NCCL's: not ours to publish
+					case !isString || !ncclVariablePublic(name, v):
 						vars[name] = redacted
 					}
 				}
