@@ -91,9 +91,7 @@ header nav a:hover { color: var(--fg); }
 }
 .cmd pre { margin: 0; padding: .9rem 1rem; overflow-x: auto; flex: 1; min-width: 0; font-size: .9rem; }
 .cmd pre::before { content: "$ "; color: var(--muted); }
-.cmd.publish { margin-top: 1.75rem; }
-.cmd .how { margin: .9rem 0 .4rem; color: var(--muted); font-size: .875rem; }
-.cmd .how code { color: var(--fg); font: 500 .85rem var(--mono); }
+.cmd.publish { margin-top: 1.5rem; }
 .publish .cmd-row { background: transparent; }
 .publish pre { font-size: .85rem; padding-block: .7rem; }
 .copy {
