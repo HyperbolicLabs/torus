@@ -91,15 +91,17 @@ go-nvtrust) is also Go.
 | Repo | Visibility | Contents |
 |---|---|---|
 | `HyperbolicLabs/torus` | **public**, Apache-2.0, DCO | CLI, schema, server, web page, plausibility checks, SKU spec table, reference kustomize, install.sh |
-| `HyperbolicLabs/torus-policy` | private | admission webhook: spam scoring weights, ASN reputation, velocity rules, moderation CLI/admin |
-| `forge-infra` (`forge/base/torus`, `forge/envs/*/torus`, `applicationset/torus*.yaml`, Kargo) | private | deployment, secrets wiring (pepper, KMS ARNs), Cloudflare WAF rules |
+| `forge-infra` (`forge/base/torus`, `forge/envs/*/torus`, `applicationset/torus*.yaml`) | private | deployment, secrets wiring (pepper), Cloudflare edge rate limits |
 | `forge-oidc` (`internal/policy/torus.go`) | private | device-flow login for registered users (Clerk; GitHub via Clerk) |
 
-**The server is open source too.** Production runs the exact public image.
-Hyperbolic-private logic plugs in over an **admission webhook**
-(`POST /admit → accept | quarantine | reject`), not build tags, so the
-deployed binary stays auditable. If the webhook is down, submissions are
-quarantined, never accepted. Self-hosters get the public auto-checks alone.
+**The server is open source too, and a standard self-hostable app.**
+Production runs the exact public image with nothing Hyperbolic-specific
+compiled in or called out to. Abuse control is a deployment concern: rate
+limits and reputation sit at the operator's edge (ours: Cloudflare rules in
+forge-infra). The server stores no data derived from client IP addresses.
+Its integration point for operators is the **admin API** (loopback-only,
+see `docs/api-boundary.md`): list, review, hide and delete results. Any
+operator's moderation tooling, ours included, builds on that.
 
 Published results are licensed CDLA-Permissive-2.0 (accepted on first submit).
 
@@ -114,7 +116,6 @@ internal/nccl/        **resolve/run/parse nccl-tests**
 internal/identity/    **layered digests**; ed25519 signing (v1)
 internal/submit/      **HTTP client**
 pkg/plausibility/     bounds checks + data/skus.yaml (PR-able)
-pkg/admission/        webhook contract
 api/openapi.yaml      source of truth (oapi-codegen)
 web/                  server-rendered templates, KaTeX pre-rendered
 ```
@@ -148,7 +149,7 @@ the provider harness is labelled *measured*.
 
 | Tier | How | What they get |
 |---|---|---|
-| **anonymous** (default) | nothing to sign up for; per-install ed25519 key created silently; IP/ASN rate limit; light proof-of-work | an **immediate private result page** (unlisted URL) showing their numbers plotted against the SKU distribution and percentile, and a downloadable JSON. After passing auto-checks it joins the public list under a "community" toggle (72h hold, or sooner if corroborated by other hosts). |
+| **anonymous** (default) | nothing to sign up for; per-install ed25519 key created silently; rate limited at the edge | an **immediate private result page** (unlisted URL) showing their numbers plotted against the SKU distribution and percentile, and a downloadable JSON. After passing auto-checks it joins the public list under a "community" toggle (72h hold, or sooner if corroborated by other hosts). |
 | **registered** | `torus login` (device flow via forge-oidc); key bound to the account | listed by default after auto-checks, higher limits, history of their hosts, delete their own results |
 | **verified** | run launched by Hyperbolic's harness / provider org key | "verified" badge; feeds SKU headline numbers |
 | **attested** (orthogonal) | NVIDIA nvtrust report bound to the payload hash (CC-mode GPUs) | "attested" badge |
@@ -162,10 +163,10 @@ rejected):
   all_reduce; `#wrong` = 0; avg line matches rows
 - the server recomputes every summary from the rows; client numbers are never
   trusted
-- dedupe and sybil detection on host digest
+- dedupe on payload digest; repeated hosts are visible through host digests
 
-**Private** (torus-policy): weights, ASN reputation, velocity.
-**Edge:** Cloudflare rate-limit rule on `POST /v1/submissions`.
+Results that fail a check are stored as **quarantined**: reachable by their
+link, never listed. Operators review them through the admin API.
 
 **Headline numbers per SKU** use the median of verified results (falling back
 to registered), and only `ncclTestsSource: pinned` runs, so binaries built
@@ -229,15 +230,16 @@ terms for static cudart.
 
 ## Deployment (forge-infra)
 
-- `applicationset/torus{,-staging}.yaml` and `torus-kargo-config.yaml`
-- `forge/base/torus/`: server Deployment/Service/PDB, policy Deployment
-  (ClusterIP only), CNPG `Cluster` plus ObjectStore and ScheduledBackup
-  (copied from `forge/base/benchmarking`), ExternalSecret (pepper, OIDC
-  client, harness KMS), NetworkPolicy
-- `forge/envs/{staging,prod}/torus/`: HTTPRoute on `forge-gateway/https`,
-  Cloudflare-proxied
-- Kargo Warehouse on `ghcr.io/hyperboliclabs/torus-server`; staging
-  auto-promotes, prod is promoted manually
+- `applicationset/torus{,-staging}.yaml`: Argo CD Applications tracking
+  `main`, auto-sync (no Kargo)
+- `forge/base/torus/`: server Deployment/Service/PDB, CNPG `Cluster` plus
+  ObjectStore and ScheduledBackup (copied from `forge/base/benchmarking`),
+  ExternalSecret (pepper), NetworkPolicy
+- `forge/envs/{staging,prod}/torus/`: HTTPRoute on `forge-gateway/https`;
+  prod is Cloudflare-proxied with a rate limit on `/v1/submissions`
+- Rollout: the torus repo's CI commits image tags to forge-infra as
+  hb-forge-bot. Merges to `main` go to staging, release tags to prod. See
+  `docs/release.md`.
 - Hostnames: `torus.staging.hyperbolic.ai`, then `torus.hyperbolic.ai`
 
 ## Roadmap
@@ -246,7 +248,7 @@ terms for static cudart.
   install.sh, dry-run on a Forge staging H200 VM.
 - **v0.5:** prebuilt nccl-tests tarballs in CI; payload signing; OpenAPI and
   JSON Schema; golden payloads for H100/B200/B300 from Forge staging.
-- **v1:** server, Postgres, auto-checks, admission webhook stub, anonymous
+- **v1:** server, Postgres, auto-checks, admin API, anonymous
   and registered tiers, the page, goreleaser/cosign/SLSA, staging → prod.
   Seed with verified runs on Hyperbolic's own fleet, then flip the repo
   public.
