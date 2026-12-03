@@ -53,9 +53,9 @@
   <table class="full">
     <thead><tr>
       <th scope="col">SKU</th><th scope="col">GPUs × nodes</th>
-      <th scope="col" class="num">all_reduce peak busbw <span class="unit">GB/s</span></th>
+      <th scope="col" class="num">all_reduce<span class="th-sub">peak busbw · GB/s</span></th>
       <th scope="col">CPU</th><th scope="col" class="num">Memory</th>
-      <th scope="col">NCCL</th><th scope="col">Date</th>
+      <th scope="col" class="opt">NCCL</th><th scope="col" class="opt">Date</th>
     </tr></thead>
     <tbody>
     {{range .Results}}
@@ -65,8 +65,8 @@
       <td class="num mono">{{gbps .AllReducePeakBusBW}}</td>
       <td>{{if .CPUModel}}{{.CPUModel}}{{if .CPUCores}}<span class="meta">{{.CPUCores}} cores{{if gt .CPUSockets 1}} · {{.CPUSockets}} sockets{{end}}</span>{{end}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="num mono">{{with mem .MemoryBytes}}{{.}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
-      <td class="mono">{{.NCCLVersion}}</td>
-      <td class="mono"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{date .ReceivedAt}}</time></td>
+      <td class="mono opt">{{.NCCLVersion}}</td>
+      <td class="mono opt"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{date .ReceivedAt}}</time></td>
     </tr>
     {{end}}
     </tbody>
