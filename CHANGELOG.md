@@ -1,0 +1,34 @@
+# Changelog
+
+## 0.1.0 (2026-12-03)
+
+
+### Features
+
+* **cli:** results stay local unless --submit; --ui prints a view link ([afbedb5](https://github.com/HyperbolicLabs/torus/commit/afbedb53688345998c60447d4a00518676b50c70))
+* **cluster:** environment detectors and ssh settings for multi-node ([cba5508](https://github.com/HyperbolicLabs/torus/commit/cba5508c52d393e33da644c3feaa21b558f3c42b))
+* CPU and memory as headline facts, size charts on result pages ([64b5680](https://github.com/HyperbolicLabs/torus/commit/64b5680fca25eddc87566f3cc10377b89a52f3e2))
+* initial torus CLI, schema, docs and community files ([14320e6](https://github.com/HyperbolicLabs/torus/commit/14320e66d0855afaae7fce80476600191c2a2298))
+* land the reviewed v1 stack ([#3](https://github.com/HyperbolicLabs/torus/issues/3)–[#7](https://github.com/HyperbolicLabs/torus/issues/7)) on main ([94e9870](https://github.com/HyperbolicLabs/torus/commit/94e98702533783eeb9824ed2399e26f479407c42))
+* results server, public API and landing page ([5319f04](https://github.com/HyperbolicLabs/torus/commit/5319f04b7d1e75350ba8337761522116c4f28471))
+* **server:** torus-server with public and admin listeners and landing page ([1369f0a](https://github.com/HyperbolicLabs/torus/commit/1369f0a60a0abe7c8bf1a638319e5677b0c3c84f))
+* **store:** postgres store with public/private split and embedded migrations ([d24ad5c](https://github.com/HyperbolicLabs/torus/commit/d24ad5c86f3ecec1dfe39278d002354118d9b262))
+* **web:** /view draws a result from its link, in the browser ([a21b1bd](https://github.com/HyperbolicLabs/torus/commit/a21b1bd46e255879a8b3097c284201b517fcaaf1))
+* **web:** cap public list at 10 with account CTA, animated back link, hosted-by wordmark ([fc3789e](https://github.com/HyperbolicLabs/torus/commit/fc3789ed9bb09918f3b62402b0da40ac36fe9a06))
+* **web:** full results page with GPU, nodes, CPU and memory filters ([9274070](https://github.com/HyperbolicLabs/torus/commit/9274070ea6d462364efa2c5f8ca563e53dd16910))
+* **web:** landing page shows how to publish with a run or a saved run ([3b3efd9](https://github.com/HyperbolicLabs/torus/commit/3b3efd9f257c3fc335b5813b341ef29314805447))
+* **web:** live torus visual with 2D-torus all_reduce animation ([77e733d](https://github.com/HyperbolicLabs/torus/commit/77e733d18bff4883ec670422ea60b772086c4173))
+* **web:** one install line with a private/publish switch; shorter copy ([f21cd9e](https://github.com/HyperbolicLabs/torus/commit/f21cd9efe5354f58151751e3947c3ab0e0557a45))
+
+
+### Bug Fixes
+
+* install.sh and the landing command point at the serving deployment ([897e37e](https://github.com/HyperbolicLabs/torus/commit/897e37ee12fa36539b8c649804123909873300ae))
+* **web:** calmer back link, right-aligned with the result header ([bbbbf57](https://github.com/HyperbolicLabs/torus/commit/bbbbf5769265ada8760959772088c04047e26f37))
+* **web:** drop icon from back link ([f541e62](https://github.com/HyperbolicLabs/torus/commit/f541e622ec821e9bfe7524bd1deef2981bbf8393))
+* **web:** drop privacy line from landing page subtitle ([107b648](https://github.com/HyperbolicLabs/torus/commit/107b648cff138be9051f4c05e85af8d2e19e4e09))
+* **web:** headline says open GPU benchmarks ([272af07](https://github.com/HyperbolicLabs/torus/commit/272af07ec9cfd1e4b8440958a47a129438731248))
+* **web:** hyperbolic.ai in the brand color under the wordmark ([4a127f8](https://github.com/HyperbolicLabs/torus/commit/4a127f82d5ed89ca464340d2746c39fda488f6a8))
+* **web:** landing shows only the publish command ([26fbfab](https://github.com/HyperbolicLabs/torus/commit/26fbfabd114cf0868a66f9a13592876e55f6de3c))
+* **web:** landing table links rows from the GPU cell ([15751a3](https://github.com/HyperbolicLabs/torus/commit/15751a395c910335d8508f8b6804fbd4c7ef72f1))
+* **web:** larger, conventional back link ([ecb2293](https://github.com/HyperbolicLabs/torus/commit/ecb229391ed982a921bb805eeb315392c0b8b6bb))
