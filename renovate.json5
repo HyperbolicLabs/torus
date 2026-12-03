@@ -1,7 +1,7 @@
 {
   // Org policy (config:best-practices, the weekly Monday schedule, PR caps,
   // the `chore:` commit prefix, github-actions grouping and automerge) lives
-  // in the shared preset github>HyperbolicLabs/.github, like forge. Keep only
+  // in the shared preset github>HyperbolicLabs/.github. Keep only
   // repo-specific rules here. The preset discovers the gomod,
   // github-actions and dockerfile managers on its own.
   $schema: "https://docs.renovatebot.com/renovate-schema.json",

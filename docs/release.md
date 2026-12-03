@@ -1,7 +1,6 @@
 # Releasing and deploying torus
 
-Two artifacts ship from this repo, and both deploy without anyone touching
-a cluster:
+Two artifacts ship from this repo:
 
 | Artifact | Where | Built by |
 |---|---|---|
@@ -13,8 +12,7 @@ a cluster:
 ```
 PR (conventional title) ── CI ──> merge to main
    │
-   ├─ image.yaml:    torus-server:sha-<7> + :main ─> deploy.yaml ─> forge-infra
-   │                 forge/envs/staging/torus newTag=sha-<7> ─> Argo CD ─> staging
+   ├─ image.yaml:    torus-server:sha-<7> + :main ─> deploy.yaml ─> staging
    │
    └─ release-please.yaml: opens/updates the Release PR (CHANGELOG + version)
 
@@ -27,24 +25,20 @@ merge the Release PR  (this is the prod gate)
              image:   torus-server:vX.Y.Z + :X.Y.Z (amd64+arm64), cosign
                       signed, provenance attestation
              publish: draft -> public (releases/latest moves only now)
-             deploy:  forge-infra forge/envs/prod/torus newTag=vX.Y.Z
-                      -> Argo CD -> prod
+             deploy:  deploy.yaml -> prod
 ```
 
 - **Staging** runs the newest main build. **Prod** runs the newest release.
-  Nothing else promotes; no Kargo.
+  Nothing else promotes.
 - **Versioning** is release-please `go` type from 0.1.0: `feat:` bumps the
   minor (pre-1.0), `fix:`/`perf:` the patch, `!`/`BREAKING CHANGE` the
   major once at 1.0. `chore:`/`docs:`/`ci:`/`test:`/`refactor:` release
   nothing. PR titles are checked by `pr-title.yaml`; squash-merge only.
-- **The rollout mechanism** is a commit, not a controller: `deploy.yaml`
-  mints an hb-forge-bot token and pushes a one-line `newTag` change to
-  forge-infra `main` (the App is a bypass actor on forge-infra's ruleset,
-  the same path other automation uses). The Argo CD Applications
-  `torus-staging` and `torus` track `main` with auto-sync, so the change
-  is live within Argo's poll interval (about 3 minutes). Git is the record
-  of what runs where. Argo CD Image Updater was retired in forge-infra
-  (docs/kargo-migration.md, PR H) and is deliberately not used.
+- **Rollout** of the hosted service (torus.hyperbolic.ai) is a commit, not
+  a controller: `deploy.yaml` commits the new image tag to the private
+  repository the deployment is configured in, using a GitHub App token.
+  Without the App secrets (forks, self-hosters) it logs "deploy skipped"
+  and does nothing; building and releasing work the same either way.
 - **Signing identity**: every signature is made by
   `https://github.com/HyperbolicLabs/torus/.github/workflows/release.yaml@refs/tags/vX.Y.Z`
   with issuer `https://token.actions.githubusercontent.com`. `install.sh`
@@ -55,13 +49,11 @@ merge the Release PR  (this is the prod gate)
 
 ## Operating it
 
-- **Roll back prod**: revert the `chore(torus): deploy torus-server vX.Y.Z
-  to prod` commit in forge-infra. Prod never moves backwards on its own
-  (re-running an old release is a no-op for the deploy step), so the next
-  release moves it forward again. Database migrations must therefore stay
-  backward compatible with the previous release.
-- **Pin staging**: edit `forge/envs/staging/torus/kustomization.yaml` by
-  hand; the next main build moves it again.
+- **Roll back prod**: revert the deploy commit in the deployment repo.
+  Prod never moves backwards on its own (re-running an old release is a
+  no-op for the deploy step), so the next release moves it forward again.
+  Database migrations must therefore stay backward compatible with the
+  previous release.
 - **Re-run a failed release**: re-run the failed jobs, or
   `gh workflow run release.yaml --ref vX.Y.Z`. Every step is idempotent.
   Never publish the draft by hand; `publish` does that once the assets and
@@ -70,53 +62,27 @@ merge the Release PR  (this is the prod gate)
 - **Local**: `make image` (server image), `make image BINARY=torus`,
   `make snapshot` (unsigned CLI assets in `dist/`).
 
-## Out-of-band setup (once)
+## Repository setup (once)
 
-1. **GitHub repo** `HyperbolicLabs/torus`, public, Apache-2.0, default
-   branch `main`. Settings: squash merge only, "default to PR title" for the
-   squash commit message, allow auto-merge off (the Release PR is the prod
+1. **GitHub repo**: squash merge only, "default to PR title" for the
+   squash commit message, auto-merge off (the Release PR is the prod
    gate). Branch ruleset on `main`: require PRs and the checks `gate` (CI)
    and `conventional-title`, `conventional-body` (PR Title).
    Actions: "Read and write permissions" is not needed (workflows declare
    their own `permissions:`), but "Allow GitHub Actions to create and
    approve pull requests" must be ON for release-please's GITHUB_TOKEN
    fallback.
-2. **hb-forge-bot** (the org GitHub App forge and benchmarking_app use):
-   add `torus` to its installation's repository access
-   (org settings -> GitHub Apps -> hb-forge-bot -> Configure), and make the
-   secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` (same values as
-   forge) available to this repo (org secret scoped to it, or repo
-   secrets). It must already be installed on `forge-infra` (it is). Without
-   them: builds and releases still work, Release PRs need a close/reopen to
-   run CI, and `deploy.yaml` logs "deploy skipped" instead of rolling out.
+2. **GitHub App** (optional): the secrets `RELEASE_APP_ID` and
+   `RELEASE_APP_PRIVATE_KEY` let release-please act as the App (so Release
+   PRs get CI without a close/reopen) and let `deploy.yaml` roll out.
+   Without them builds and releases still work.
 3. **GHCR**: after the first `image.yaml` run creates
    `ghcr.io/hyperboliclabs/torus-server`, set the package visibility to
    **Public** and link it to the repo (package settings -> "Manage Actions
-   access": torus, role Write). The clusters also mount `ghcr-pull-secret`,
-   so a private package still pulls; public is for users.
-4. **AWS Secrets Manager** (account 143493808030, us-west-2), JSON with one
-   key `pepper` (64 random bytes, base64; generate each independently,
-   e.g. `openssl rand -base64 64 | tr -d '\n'`):
-   - `forge/torus-pepper` (prod)
-   - `forge/torus-pepper-staging` (staging)
-   Never copy one to the other and never rotate casually: the pepper keys
-   every published hardware identity.
-5. **forge-infra** (branch `zach/torus`): Applications `torus` and
-   `torus-staging`, `forge/base/torus`, both overlays, the cert SANs
-   `torus.hyperbolic.ai` (forge/base/gateway/certificate.yaml) and
-   `torus.staging.hyperbolic.ai` (forge/envs/staging/gateway/gateway.yaml),
-   and Terraform: the `torus` destination in the forge AppProject
-   (terraform/environments/prod/argocd.tf), the ESO allowlist entries for
-   the two pepper secrets (prod/secrets.tf, staging/eso.tf), and the CNPG
-   backup roles + Pod Identity associations (`forge-cnpg-backup-torus-{prod,staging}`,
-   ServiceAccounts `torus-db`/`torus-db-restore` in namespace `torus`;
-   prod/torus.tf, staging/torus.tf). Merge it after the first torus release
-   exists (both overlays start at `v0.1.0`) and after tofu-apply has run,
-   or expect ImagePullBackOff / a project-destination error until then.
-6. **DNS and TLS**: nothing manual. external-dns publishes
-   `torus.hyperbolic.ai` and `torus.staging.hyperbolic.ai` from the
-   HTTPRoutes onto the shared forge-gateway load balancers, and
-   cert-manager re-issues the shared certificates with the new SANs
-   (Let's Encrypt DNS-01). Check: `kubectl -n forge-system get certificate`.
-7. **No Image Updater credentials** are needed; the only credential is
-   hb-forge-bot (step 2).
+   access": torus, role Write).
+
+Running a server also needs a pepper (`TORUS_PEPPER`): 64 random bytes,
+e.g. `openssl rand -base64 64 | tr -d '\n'`, kept in your secret store and
+generated independently per environment. Never copy one environment's
+pepper to another and never rotate it casually: it keys every published
+hardware identity.

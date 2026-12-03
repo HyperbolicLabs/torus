@@ -75,6 +75,6 @@ are written to `admin_actions`.
 ## Deferred (TODO)
 
 - separate Postgres roles per listener; oauth2-proxy in front of admin
-- OpenAPI spec and oapi-codegen
+- generating handlers from `api/openapi.yaml` (oapi-codegen); they are hand-written today
 - `held` state and the 72h hold for anonymous results
 - accounts, enrolled keys, signed payloads

@@ -2,11 +2,12 @@
 
 torus is an open-source CLI and results service for GPU interconnect
 benchmarks. Anyone runs one command on a GPU host; it runs NVIDIA nccl-tests,
-collects a privacy-preserving hardware inventory, and publishes the result to a
-public page hosted by Hyperbolic. The service is free.
+collects a privacy-preserving hardware inventory, and keeps the result local
+unless the user publishes it to a public page hosted by Hyperbolic. The
+service is free.
 
 ```sh
-curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench
+curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench --ui
 ```
 
 ## Goals
@@ -27,8 +28,9 @@ Non-goals for v1: provider adapters, attestation, pricing.
 
 | Command | What it does |
 |---|---|
-| `torus bench` | runs the default suite (NCCL in v1) and submits |
+| `torus bench` | runs the default suite (NCCL in v1); results stay local unless `--submit` |
 | `torus bench nccl [flags]` | explicit suite; `--ui`, `--submit`, `--json`, `--output`, `--ops`, `--no-cpu`, `--no-memory`, `--label k=v` |
+| `torus submit FILE` / `torus link FILE` | publish a saved result / print a view link for it |
 | `torus inventory` | prints the host inventory JSON (nothing leaves the machine) |
 | `torus login` (v1) | optional device-code login; enrolls an ed25519 key |
 | `torus verify <id>` (v1) | re-checks a published result's signature offline |
@@ -49,7 +51,7 @@ A detector is one small Go type (`cluster.Detector`: `Source()` and
 `Detect(ctx, getenv)`). v1 ships a single generic detector, the MPI hostfile
 (`OMPI_MCA_orte_default_hostfile`, or `/etc/mpi/hostfile` as written by the
 Kubeflow MPI operator). New environments are additive, one detector each:
-Forge instance groups (peer metadata), Kubernetes MPIJob, cloud instance
+cloud instance groups (peer metadata), Kubernetes MPIJob, cloud instance
 metadata. The same mechanism can later label the provider and region a run
 came from.
 
@@ -63,7 +65,7 @@ run the collectives with `mpirun` at one rank per GPU. The submission carries
 host-scoped runs tagged with `hostDigest`, so a slow fabric can be told apart
 from a slow host.
 
-Verified on Forge staging, 2× 8× H200 on RoCE (16 ranks), 2026-12-03:
+Verified on two 8× H200 VMs on RoCE (16 ranks), 2026-12-03:
 
 | op | fabric peak busbw (GB/s) |
 |---|---|
@@ -99,34 +101,36 @@ go-nvtrust) is also Go.
 
 | Repo | Visibility | Contents |
 |---|---|---|
-| `HyperbolicLabs/torus` | **public**, Apache-2.0, DCO | CLI, schema, server, web page, plausibility checks, SKU spec table, reference kustomize, install.sh |
-| `forge-infra` (`forge/base/torus`, `forge/envs/*/torus`, `applicationset/torus*.yaml`) | private | deployment, secrets wiring (pepper), Cloudflare edge rate limits |
-| `forge-oidc` (`internal/policy/torus.go`) | private | device-flow login for registered users (Clerk; GitHub via Clerk) |
+| `HyperbolicLabs/torus` | **public**, Apache-2.0, DCO | CLI, schema, server, web page, plausibility checks, SKU spec table, install.sh |
+| Hyperbolic's deployment config | private | hosting torus.hyperbolic.ai: deployment, secrets (pepper), edge rate limits |
 
 **The server is open source too, and a standard self-hostable app.**
 Production runs the exact public image with nothing Hyperbolic-specific
 compiled in or called out to. Abuse control is a deployment concern: rate
-limits and reputation sit at the operator's edge (ours: Cloudflare rules in
-forge-infra). The server stores no data derived from client IP addresses.
-Its integration point for operators is the **admin API** (loopback-only,
+limits and reputation sit at the operator's edge (a cache or rate-limiting
+proxy in front of the server). The server stores no data derived from
+client IP addresses. Its integration point for operators is the **admin API** (loopback-only,
 see `docs/api-boundary.md`): list, review, hide and delete results. Any
 operator's moderation tooling, ours included, builds on that.
 
 Published results are licensed CDLA-Permissive-2.0 (accepted on first submit).
 
-Public repo layout (current prototype in **bold**):
+Repo layout:
 
 ```
-cmd/torus/            **CLI**
-cmd/torus-server/     API + page + install.sh in one binary
-pkg/schema/v1alpha1/  **wire types** → api/schema JSON Schema
-internal/collect/     **inventory (nvidia-smi XML, sysfs IB/RoCE, lscpu, meminfo)**
-internal/nccl/        **resolve/run/parse nccl-tests**
-internal/identity/    **layered digests**; ed25519 signing (v1)
-internal/submit/      **HTTP client**
-pkg/plausibility/     bounds checks + data/skus.yaml (PR-able)
-api/openapi.yaml      source of truth (oapi-codegen)
-web/                  server-rendered templates, KaTeX pre-rendered
+cmd/torus/                CLI
+cmd/torus-server/         API + pages + install.sh in one binary
+pkg/schema/v1alpha1/      wire types
+internal/collect/         inventory (nvidia-smi XML, sysfs IB/RoCE, lscpu, meminfo)
+internal/nccl/            resolve/run/parse nccl-tests
+internal/cluster/         multi-node discovery and ssh
+internal/identity/        layered digests
+internal/submit/          HTTP client
+internal/server/public/   public API and pages, plausibility checks, SKU bounds (skus.go)
+internal/server/admin/    loopback admin API
+internal/store/           Postgres store and migrations
+api/openapi.yaml          source of truth for the public API
+web/                      server-rendered templates and static assets
 ```
 
 ## Identity and lineage ("docker layers for hardware")
@@ -159,7 +163,7 @@ the provider harness is labelled *measured*.
 | Tier | How | What they get |
 |---|---|---|
 | **anonymous** (default) | nothing to sign up for; per-install ed25519 key created silently; rate limited at the edge | an **immediate private result page** (unlisted URL) showing their numbers plotted against the SKU distribution and percentile, and a downloadable JSON. After passing auto-checks it joins the public list under a "community" toggle (72h hold, or sooner if corroborated by other hosts). |
-| **registered** | `torus login` (device flow via forge-oidc); key bound to the account | listed by default after auto-checks, higher limits, history of their hosts, delete their own results |
+| **registered** | `torus login` (device flow); key bound to the account | listed by default after auto-checks, higher limits, history of their hosts, delete their own results |
 | **verified** | run launched by Hyperbolic's harness / provider org key | "verified" badge; feeds SKU headline numbers |
 | **attested** (orthogonal) | NVIDIA nvtrust report bound to the payload hash (CC-mode GPUs) | "attested" badge |
 
@@ -181,14 +185,14 @@ link, never listed. Operators review them through the admin API.
 to registered), and only `ncclTestsSource: pinned` runs, so binaries built
 with different nccl-tests versions aren't mixed.
 
-## Data model (Postgres, CloudNativePG)
+## Data model (Postgres)
 
 `skus`, `components`, `hosts(lineage_id, parent_id, diff)`, `host_configs`,
 `host_components(first_seen, last_seen)`, `fabrics`, `fabric_hosts`,
 `submitters`, `submitter_keys`, `submissions(payload_digest unique, trust,
 status)`, `runs`, `nccl_results`, `nccl_rows`, and a materialized
 `result_cards` view indexed on `(sku, op, nodes, gpus_per_node, plateau desc)`.
-Private columns: raw payload (stored in object storage), IP hash, account PII,
+Private columns: raw payload (stored in object storage), account PII,
 quarantine reasons. The default list shows the latest run per host lineage so
 one host can't flood the list.
 
@@ -217,8 +221,8 @@ language matches hyperbolic.ai: Geist plus uppercase monospace labels,
 themes. The math is real, not decoration: the busbw derivation
 (`busbw = algbw · 2(n−1)/n`), the per-SKU roofline bound each result is
 plotted against, and the plateau definition. A SKU tab strip sits above a
-sortable result list, and each row links to its full JSON. Cloudflare caches
-`GET` responses for 60s with stale-while-revalidate.
+sortable result list, and each row links to its full JSON. `GET` responses
+are cacheable, so a cache in front of the server can absorb read traffic.
 
 ## Supply chain
 
@@ -227,48 +231,41 @@ keyless with cosign (Sigstore bundle), and builds carry GitHub SLSA provenance
 via `actions/attest-build-provenance`. `install.sh` is wrapped in `main` (a
 truncated download runs nothing), always checks SHA-256, verifies the cosign
 identity when cosign is present, installs to `~/.local/bin` without sudo, and
-then `exec`s `torus "$@"`. CI actions are pinned by SHA, and the public CI has
-no self-hosted runners and no secrets.
+then `exec`s `torus "$@"`. CI actions are pinned by SHA, CI has no
+self-hosted runners, and pull request checks use no secrets.
 
 **nccl-tests distribution:** publish prebuilt
 `nccl-tests-<ver>-cuda{12,13}-<arch>` tarballs, statically linked against NCCL
-and cudart, with SHA-256 hashes compiled into the CLI. The dry-run below shows
-why: building from source fails on hosts that have the NCCL runtime but not
-its headers, which is common. Legal needs to confirm CUDA EULA redistribution
-terms for static cudart.
+and cudart, with SHA-256 hashes compiled into the CLI. The first test run
+below shows why: building from source fails on hosts that have the NCCL
+runtime but not its headers, which is common. CUDA EULA redistribution
+terms for static cudart still need to be confirmed.
 
-## Deployment (forge-infra)
+## Deployment
 
-- `applicationset/torus{,-staging}.yaml`: Argo CD Applications tracking
-  `main`, auto-sync (no Kargo)
-- `forge/base/torus/`: server Deployment/Service/PDB, CNPG `Cluster` plus
-  ObjectStore and ScheduledBackup (copied from `forge/base/benchmarking`),
-  ExternalSecret (pepper), NetworkPolicy
-- `forge/envs/{staging,prod}/torus/`: HTTPRoute on `forge-gateway/https`;
-  prod is Cloudflare-proxied with a rate limit on `/v1/submissions`
-- Rollout: the torus repo's CI commits image tags to forge-infra as
-  hb-forge-bot. Merges to `main` go to staging, release tags to prod. See
-  `docs/release.md`.
-- Hostnames: `torus.staging.hyperbolic.ai`, then `torus.hyperbolic.ai`
+`torus-server` is a single binary (or the `ghcr.io/hyperboliclabs/torus-server`
+image) plus PostgreSQL. Put a cache and a rate limiter in front of it,
+especially on `POST /v1/submissions`. Releases and the hosted service's
+rollout are described in `docs/release.md`.
 
 ## Roadmap
 
 - **v0 (done in prototype):** CLI, inventory, parser, layered digests,
-  install.sh, dry-run on a Forge staging H200 VM.
+  install.sh, first test run on an 8× H200 VM.
 - **v0.5:** prebuilt nccl-tests tarballs in CI; payload signing; OpenAPI and
-  JSON Schema; golden payloads for H100/B200/B300 from Forge staging.
+  JSON Schema; golden payloads for H100/B200/B300.
 - **v1:** server, Postgres, auto-checks, admin API, anonymous
   and registered tiers, the page, goreleaser/cosign/SLSA, staging → prod.
-  Seed with verified runs on Hyperbolic's own fleet, then flip the repo
+  Seed with verified runs on Hyperbolic's own fleet. The repo is now
   public.
 - **v1.1:** prebuilt MPI-flavored nccl-tests for multi-node, rail and SHARP
   topology, optional attestation. (Multi-node over SSH with discovery has
   already landed.)
 - **v2:** provider adapters, spin-up timing leaderboard, community adapters.
 
-## Dry-run results (Forge staging, 2026-12-03)
+## First test run (2026-12-03)
 
-One Forge staging VM: 8× H200-SXM. Ubuntu 24.04, driver 580.178.04, NCCL
+One VM: 8× H200-SXM. Ubuntu 24.04, driver 580.178.04, NCCL
 2.32.3, KVM, 8× mlx5 RoCE 200G.
 
 | op | peak busbw (GB/s) |
@@ -290,7 +287,7 @@ end. Findings that changed the design:
 3. KVM masks the CPU brand (`06/8f`) and there is no DMI board serial in the
    VM, so host identity in VMs relies on GPUs and NICs.
 4. `nvidia-smi topo -m` emits ANSI escapes, which we strip.
-5. Forge images preset `NCCL_*` tuning variables. These are captured, with
+5. The VM image presets `NCCL_*` tuning variables. These are captured, with
    address-bearing ones redacted, because they affect results.
 
 ## Open questions

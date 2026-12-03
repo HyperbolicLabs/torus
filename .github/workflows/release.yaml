@@ -15,7 +15,7 @@ name: Release
 #            linux/amd64 + linux/arm64, cosign-signed, provenance attested.
 #   publish  the draft release goes public only once both are complete, so
 #            releases/latest (what install.sh downloads) never lacks assets.
-#   deploy   vX.Y.Z is committed to forge-infra's prod overlay (deploy.yaml).
+#   deploy   vX.Y.Z is rolled out to the hosted prod environment (deploy.yaml).
 #
 # Recovery: re-run the failed jobs, or dispatch again on the tag. Every
 # step is idempotent (uploads --clobber, pushes re-tag the same build).
@@ -103,8 +103,8 @@ jobs:
             --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/\\.github/workflows/release\\.ya?ml@refs/tags/" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-      # GitHub attestations need a public repository (or a paid plan); the
-      # cosign signature above covers private builds until the repo opens.
+      # GitHub attestations need a public repository (or a paid plan), so a
+      # private fork skips this step; the cosign signature above still applies.
       - if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -178,8 +178,8 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes --recursive "${IMAGE}@${DIGEST}"
 
-      # GitHub attestations need a public repository (or a paid plan); the
-      # cosign signature above covers private builds until the repo opens.
+      # GitHub attestations need a public repository (or a paid plan), so a
+      # private fork skips this step; the cosign signature above still applies.
       - if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

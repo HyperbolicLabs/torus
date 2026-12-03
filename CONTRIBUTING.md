@@ -57,22 +57,23 @@ Signed-off-by: Jane Doe <jane@example.com>
 
 `git commit -s` adds it for you. To fix the last commit, run
 `git commit --amend -s`; for a whole branch, run
-`git rebase --signoff main`. A DCO check runs on every PR.
+`git rebase --signoff main`.
 
 ## Adding a GPU SKU bound
 
 The server rejects results that beat physics: a result's bus bandwidth must
 be at most 1.05× the theoretical bound for its SKU and link
 (see [docs/design.md](docs/design.md#trust-optional-auth-and-anti-spam)).
-Those bounds live in a plain data file, `pkg/plausibility/data/skus.yaml`,
-so adding a GPU is a data-only PR:
+Those bounds live in one table, `intraNodeBusBW` in
+[`internal/server/public/skus.go`](internal/server/public/skus.go), so adding
+a GPU is usually a one-line PR:
 
 1. Add an entry keyed by the normalized SKU name the CLI reports (the
    `sku` field in `torus inventory`, e.g. `H200-SXM`). If the CLI normalizes
    your GPU wrongly, fix `normalizeSKU` in `internal/collect` too.
-2. Fill in the PCI device ID(s), memory size, NVLink generation and link
-   count, and per-direction NVLink bandwidth.
-3. Link the vendor datasheet for every number in the PR description.
+2. The value is the theoretical per-GPU intra-node bus bandwidth in GB/s
+   (NVLink, or PCIe for PCIe cards). Keep it round.
+3. Link the vendor datasheet for the number in the PR description.
 4. If you can, attach a `torus bench --json` payload from real hardware
    and add it under `testdata/payloads/`.
 

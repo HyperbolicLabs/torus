@@ -1,22 +1,13 @@
 name: Deploy
 
-# Rolls an already-pushed torus-server image out to one environment by
-# committing its tag to forge-infra, where Argo CD (auto-sync, no Kargo)
-# applies it:
+# Rolls an already-pushed torus-server image out to Hyperbolic's hosted
+# deployment (torus.hyperbolic.ai) by committing its tag to the private
+# repository that deployment is configured in. Called by image.yaml
+# (main -> staging, sha-<short>) and release.yaml (vX.Y.Z -> prod).
 #
-#   forge-infra/forge/envs/<environment>/torus/kustomization.yaml
-#     images[name=ghcr.io/hyperboliclabs/torus-server].newTag = <tag>
-#
-# Called by image.yaml (main -> staging, sha-<short>) and release.yaml
-# (vX.Y.Z -> prod). Git stays the record of what runs where; a rollback is
-# a revert of the bot commit in forge-infra. See docs/release.md.
-#
-# Writing to forge-infra takes the hb-forge-bot GitHub App, the identity
-# forge-infra already lets push to main (its ruleset's Integration bypass,
-# .github/rulesets/main-protection.json there). Its credentials are the
-# RELEASE_APP_ID / RELEASE_APP_PRIVATE_KEY secrets forge and benchmarking_app
-# use. Until they are set on this repo the job logs a notice and does
-# nothing, so builds and releases work without them.
+# It needs the RELEASE_APP_ID / RELEASE_APP_PRIVATE_KEY GitHub App secrets.
+# Without them (forks, self-hosters) the job logs a notice and does nothing,
+# so builds and releases work without them.
 
 on:
   workflow_call:
@@ -71,13 +62,13 @@ jobs:
             *) false ;;
           esac || { echo "::error::refusing to deploy tag '${TAG}' to '${ENVIRONMENT}'"; exit 1; }
           if [ "$HAS_APP" != true ]; then
-            echo "::notice title=deploy skipped::RELEASE_APP_ID / RELEASE_APP_PRIVATE_KEY are not set on this repo; ${IMAGE}:${TAG} was not rolled out to ${ENVIRONMENT} (docs/release.md, out-of-band setup)"
+            echo "::notice title=deploy skipped::RELEASE_APP_ID / RELEASE_APP_PRIVATE_KEY are not set on this repo; ${IMAGE}:${TAG} was not rolled out to ${ENVIRONMENT} (see docs/release.md)"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Mint hb-forge-bot token for forge-infra
+      - name: Mint a GitHub App token for the deployment repo
         if: steps.pre.outputs.run == 'true'
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -87,7 +78,7 @@ jobs:
           owner: HyperbolicLabs
           repositories: forge-infra
 
-      - name: Check out forge-infra
+      - name: Check out the deployment repo
         if: steps.pre.outputs.run == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -138,7 +129,7 @@ jobs:
               -m "chore(torus): deploy torus-server ${TAG} to ${ENVIRONMENT}" \
               -m "From ${GITHUB_REPOSITORY}@${GITHUB_SHA}. Run: ${RUN_URL}"
             if git push -q origin HEAD:main; then
-              echo "::notice title=deployed::${IMAGE}:${TAG} committed to ${file} (was ${current}); Argo CD rolls it out on its next sync"
+              echo "::notice title=deployed::${IMAGE}:${TAG} committed to ${file} (was ${current})"
               exit 0
             fi
             echo "push attempt ${attempt} lost a race with another commit to main; rebasing"

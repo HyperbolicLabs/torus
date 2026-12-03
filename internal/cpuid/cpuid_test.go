@@ -8,7 +8,7 @@ func TestMicroarchitecture(t *testing.T) {
 		family, model int
 		want          string
 	}{
-		{Intel, 6, 0x8f, "Sapphire Rapids"}, // Forge staging H200 host
+		{Intel, 6, 0x8f, "Sapphire Rapids"}, // H200 host (KVM guest)
 		{Intel, 6, 0xcf, "Emerald Rapids"},
 		{AMD, 0x19, 0x11, "Genoa"},
 		{AMD, 0x1a, 0x02, "Turin"},
