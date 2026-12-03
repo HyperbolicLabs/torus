@@ -302,7 +302,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     TooManyRequests:
-      description: Rate limited. Retry after the number of seconds in `Retry-After`.
+      description: Rate limited by the deployment's edge or proxy; honor Retry-After.
       headers:
         Retry-After:
           schema:
