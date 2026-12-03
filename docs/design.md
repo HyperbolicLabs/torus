@@ -304,12 +304,39 @@ end. Findings that changed the design:
    reported the pinned version. The payload now records the version the
    binary reports and `ncclTestsSource: pinned|path|custom`.
 2. The pinned build failed because the NCCL runtime is present without
-   `nccl.h`. This is why we ship prebuilt static tarballs.
+   `nccl.h`. torus now says so and falls back (see "Choosing nccl-tests");
+   prebuilt tarballs would remove the need for headers.
 3. KVM masks the CPU brand (`06/8f`) and there is no DMI board serial in the
    VM, so host identity in VMs relies on GPUs and NICs.
 4. `nvidia-smi topo -m` emits ANSI escapes, which we strip.
 5. The VM image presets `NCCL_*` tuning variables. These are captured, with
    address-bearing ones redacted, because they affect results.
+
+## Choosing nccl-tests
+
+`nccl.Resolve` picks the build and `nccl.Config.command` decides how to start
+it. Each candidate is inspected rather than assumed: torus reads
+`all_reduce_perf`'s ELF dynamic section to learn whether it links `libmpi`.
+
+1. `--nccl-tests-dir`, used as given. If it can't serve the run (a plain
+   build for a multi-node run), that is an error, not a fallback.
+2. The pinned release `TestsRef`, built into the cache: `build/` with `MPI=0`
+   for one host, `build-mpi/` with `MPI=1` for runs across hosts. Missing
+   `nvcc`, `nccl.h` or (for MPI) `mpi.h` is reported before `make` runs.
+3. nccl-tests on `$PATH`, labelled `path`.
+
+A candidate that can't serve the run is skipped with its reason; if none
+can, the error lists every reason. Launching follows from the build:
+
+| Build | One host | Across hosts |
+|---|---|---|
+| plain (`MPI=0`) | run directly, `-g` all GPUs | refused |
+| MPI (`MPI=1`) | `mpirun -np 1`, `-g` all GPUs, unbound, Open MPI on loopback | `mpirun`, one rank per GPU |
+
+Both single-host forms are one process driving every GPU, so they measure the
+same thing whichever build is found. New launchers (containers, for example)
+belong in `Config.command`; new sources (a prebuilt download) are one more
+candidate in `Resolve`.
 
 ## Open questions
 

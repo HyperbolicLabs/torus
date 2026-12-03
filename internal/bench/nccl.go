@@ -58,13 +58,13 @@ func ncclSingle(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error
 	fmt.Fprintf(o.Log, "host %s: %d× %s, driver %s, CUDA %s\n",
 		Short(host.Digest), len(host.GPUs), host.GPUs[0].SKU, env.Driver, env.CUDA)
 
-	bin, source, err := nccl.Resolve(ctx, o.TestsDir, o.CacheDir, o.Log)
+	build, err := nccl.Resolve(ctx, nccl.ResolveOptions{Dir: o.TestsDir, CacheDir: o.CacheDir, Log: o.Log})
 	if err != nil {
 		return nil, err
 	}
-	env.NCCLTestsSource = string(source)
+	env.NCCLTestsSource = string(build.Source)
 	sub := &v1alpha1.Submission{Hosts: []v1alpha1.Host{*host}}
-	cfg := o.config(bin, len(host.GPUs), nil)
+	cfg := o.config(build, len(host.GPUs), nil)
 	if err := runOps(ctx, o, cfg, env, sub); err != nil {
 		return nil, err
 	}
@@ -78,10 +78,11 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 
 	// The nccl-tests binaries must be MPI-enabled and at the same path on
 	// every host; resolve them locally and verify remotely.
-	bin, source, err := nccl.Resolve(ctx, o.TestsDir, o.CacheDir, o.Log)
+	build, err := nccl.Resolve(ctx, nccl.ResolveOptions{Dir: o.TestsDir, CacheDir: o.CacheDir, NeedMPI: true, Log: o.Log})
 	if err != nil {
 		return nil, err
 	}
+	bin := build.Dir
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -141,7 +142,7 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 	// mpirun forwards this shell's NCCL_* settings to every rank, over
 	// whatever each host's login environment sets: record what ran.
 	env.NCCLVariables = mergeVars(env.NCCLVariables, collect.NCCLEnv())
-	env.NCCLTestsSource = string(source)
+	env.NCCLTestsSource = string(build.Source)
 	gpus := len(inv[0].host.GPUs)
 	fmt.Fprintf(o.Log, "fabric %s: %d ranks\n", Short(sub.Fabric.Digest), gpus*len(hosts))
 
@@ -176,7 +177,7 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 		}
 	}
 
-	cfg := o.config(bin, gpus, hosts)
+	cfg := o.config(build, gpus, hosts)
 	if err := runOps(ctx, o, cfg, &env, sub); err != nil {
 		return nil, err
 	}
@@ -184,8 +185,8 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 	return sub, nil
 }
 
-func (o NCCLOptions) config(bin string, gpus int, hosts []string) nccl.Config {
-	c := nccl.Config{BinDir: bin, GPUs: gpus, Hosts: hosts, MinBytes: o.MinBytes, MaxBytes: o.MaxBytes, Iters: o.Iters}
+func (o NCCLOptions) config(build nccl.Build, gpus int, hosts []string) nccl.Config {
+	c := nccl.Config{Build: build, GPUs: gpus, Hosts: hosts, MinBytes: o.MinBytes, MaxBytes: o.MaxBytes, Iters: o.Iters}
 	if len(hosts) > 1 {
 		c.RshArgs = o.SSH.MPIRshArgs()
 	}

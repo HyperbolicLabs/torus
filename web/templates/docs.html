@@ -59,8 +59,8 @@
     <div class="code"><pre><code id="c-multi">torus bench --hosts node-a,node-b --submit</code></pre><button type="button" class="copy" data-copy="#c-multi" hidden>Copy</button></div>
     <ul class="reqs">
       <li>Passwordless SSH to every host</li>
-      <li>OpenMPI on the host you run from</li>
-      <li>MPI-enabled nccl-tests at the same path on every host</li>
+      <li>Open MPI on every host</li>
+      <li>MPI-enabled nccl-tests at the same path on every host: pass <code>--nccl-tests-dir</code>, or install MPI and NCCL development headers so torus builds its pinned version (the cache must be at the same path on every host)</li>
     </ul>
   </section>
 

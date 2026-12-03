@@ -3,7 +3,6 @@ package nccl
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -24,12 +23,11 @@ const testsRepo = "https://github.com/NVIDIA/nccl-tests.git"
 // Ops are the collectives torus runs by default.
 var Ops = []string{"all_reduce", "all_gather", "reduce_scatter", "alltoall", "sendrecv"}
 
-// Config describes a run. With more than one host, ranks are launched with
-// mpirun, one process per GPU, which is how nccl-tests bootstraps across
-// nodes.
+// Config describes a run. How it is launched follows from the build and
+// the hosts; see Config.command.
 type Config struct {
-	BinDir   string // directory holding *_perf binaries, same path on every host
-	GPUs     int    // GPUs per host
+	Build    Build // nccl-tests to run; its directory is the same on every host
+	GPUs     int   // GPUs per host
 	Hosts    []string
 	RshArgs  string // OpenMPI plm_rsh_args; same ssh settings torus uses
 	MinBytes string
@@ -49,71 +47,9 @@ const (
 	SourceCustom Source = "custom" // --nccl-tests-dir
 )
 
-// Resolve returns a directory containing nccl-tests binaries. It prefers the
-// pinned release (building it into cacheDir when a CUDA toolkit is present)
-// and falls back to binaries on $PATH.
-func Resolve(ctx context.Context, explicit, cacheDir string, logw io.Writer) (string, Source, error) {
-	if explicit != "" {
-		return explicit, SourceCustom, checkBin(explicit)
-	}
-	bin, err := buildPinned(ctx, cacheDir, logw)
-	if err == nil {
-		return bin, SourcePinned, nil
-	}
-	if p, perr := exec.LookPath("all_reduce_perf"); perr == nil {
-		fmt.Fprintf(logw, "using nccl-tests from %s (pinned build unavailable: %v)\n", filepath.Dir(p), firstLine(err))
-		return filepath.Dir(p), SourcePath, nil
-	}
-	return "", "", err
-}
-
 func firstLine(err error) string {
 	s, _, _ := strings.Cut(err.Error(), "\n")
 	return s
-}
-
-func buildPinned(ctx context.Context, cacheDir string, logw io.Writer) (string, error) {
-	src := filepath.Join(cacheDir, "nccl-tests-"+TestsRef)
-	bin := filepath.Join(src, "build")
-	if checkBin(bin) == nil {
-		return bin, nil
-	}
-	cuda := cudaHome()
-	if cuda == "" {
-		return "", errors.New("no CUDA toolkit (nvcc) found; pass --nccl-tests-dir")
-	}
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
-		return "", err
-	}
-	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(logw, "fetching nccl-tests %s\n", TestsRef)
-		if err := runCmd(ctx, "", "git", "clone", "--quiet", "--depth=1", "--branch", TestsRef, testsRepo, src); err != nil {
-			return "", err
-		}
-	}
-	fmt.Fprintf(logw, "building nccl-tests %s (one time, cached in %s)\n", TestsRef, src)
-	if err := runCmd(ctx, src, "make", "-j", "MPI=0", "CUDA_HOME="+cuda); err != nil {
-		return "", err
-	}
-	return bin, checkBin(bin)
-}
-
-func cudaHome() string {
-	if h := os.Getenv("CUDA_HOME"); h != "" {
-		return h
-	}
-	if p, err := exec.LookPath("nvcc"); err == nil {
-		return filepath.Dir(filepath.Dir(p))
-	}
-	if _, err := os.Stat("/usr/local/cuda/bin/nvcc"); err == nil {
-		return "/usr/local/cuda"
-	}
-	return ""
-}
-
-func checkBin(dir string) error {
-	_, err := os.Stat(filepath.Join(dir, "all_reduce_perf"))
-	return err
 }
 
 func runCmd(ctx context.Context, dir, name string, args ...string) error {
@@ -136,21 +72,16 @@ func tail(b []byte, n int) []byte {
 
 // Run executes one collective and returns the parsed run.
 func Run(ctx context.Context, c Config, op string) (*v1alpha1.NCCLRun, error) {
-	bin := filepath.Join(c.BinDir, op+"_perf")
-	nodes := max(len(c.Hosts), 1)
-	gpusPerProc := c.GPUs
-	if nodes > 1 {
-		gpusPerProc = 1
+	name, args, err := c.command(op, os.Environ(), os.Geteuid() == 0)
+	if err != nil {
+		return nil, err
 	}
-	args := []string{"-b", c.MinBytes, "-e", c.MaxBytes, "-f", "2", "-g", fmt.Sprint(gpusPerProc), "-n", fmt.Sprint(c.Iters), "-c", "1"}
+	nodes := max(len(c.Hosts), 1)
 	scope := v1alpha1.ScopeHost
-	var cmd *exec.Cmd
 	if nodes > 1 {
 		scope = v1alpha1.ScopeFabric
-		cmd = exec.CommandContext(ctx, "mpirun", append(MPIArgs(c.Hosts, c.GPUs, c.RshArgs, os.Environ(), os.Geteuid() == 0), append([]string{bin}, args...)...)...)
-	} else {
-		cmd = exec.CommandContext(ctx, bin, args...)
 	}
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "NCCL_DEBUG=VERSION")
 	var out bytes.Buffer
 	w := io.Writer(&out)
@@ -169,7 +100,7 @@ func Run(ctx context.Context, c Config, op string) (*v1alpha1.NCCLRun, error) {
 	return &v1alpha1.NCCLRun{
 		Op:           op,
 		Scope:        scope,
-		Args:         args,
+		Args:         c.testArgs(),
 		Ranks:        c.GPUs * nodes,
 		Nodes:        nodes,
 		Rows:         res.Rows,
@@ -180,6 +111,52 @@ func Run(ctx context.Context, c Config, op string) (*v1alpha1.NCCLRun, error) {
 		NCCLVersion:  res.NCCLVersion,
 		TestsVersion: res.TestsVersion,
 	}, nil
+}
+
+// testArgs are the nccl-tests arguments, recorded with each run.
+func (c Config) testArgs() []string {
+	perProc := c.GPUs
+	if len(c.Hosts) > 1 {
+		perProc = 1
+	}
+	return []string{"-b", c.MinBytes, "-e", c.MaxBytes, "-f", "2", "-g", fmt.Sprint(perProc), "-n", fmt.Sprint(c.Iters), "-c", "1"}
+}
+
+// command is how op is launched, which follows from the build:
+//   - across hosts: mpirun, one rank per GPU (an MPI build is required);
+//   - one host, MPI build: mpirun starting a single process that drives
+//     every GPU, as an MPI binary cannot initialize without a launcher;
+//   - one host, plain build: that process, run directly.
+//
+// Both single-host forms measure the same thing: one process, -g GPUs.
+func (c Config) command(op string, environ []string, root bool) (string, []string, error) {
+	bin := filepath.Join(c.Build.Dir, op+"_perf")
+	run := append([]string{bin}, c.testArgs()...)
+	switch {
+	case len(c.Hosts) > 1 && !c.Build.MPI:
+		return "", nil, fmt.Errorf("nccl-tests in %s is built without MPI and cannot run across hosts", c.Build.Dir)
+	case len(c.Hosts) > 1:
+		return "mpirun", append(MPIArgs(c.Hosts, c.GPUs, c.RshArgs, environ, root), run...), nil
+	case c.Build.MPI:
+		return "mpirun", append(localMPIArgs(root), run...), nil
+	}
+	return run[0], run[1:], nil
+}
+
+// localMPIArgs start one process on this host.
+//   - Binding is off: the single process runs a proxy thread per GPU, and
+//     mpirun's default would pin all of them to one core.
+//   - Open MPI's own messaging stays on loopback. The launch never leaves
+//     the host, and cluster settings such as OMPI_MCA_oob_tcp_if_include
+//     naming a fabric interface would otherwise stop it from starting where
+//     that interface is absent. NCCL's settings are left alone.
+func localMPIArgs(root bool) []string {
+	args := []string{"-np", "1", "--bind-to", "none",
+		"--mca", "oob_tcp_if_include", "127.0.0.0/8", "--mca", "btl_tcp_if_include", "127.0.0.0/8"}
+	if root {
+		args = append(args, "--allow-run-as-root")
+	}
+	return args
 }
 
 // MPIArgs builds OpenMPI arguments that place one rank per GPU on each host
