@@ -86,6 +86,7 @@ func New(st store.Public, cfg Config) http.Handler {
 	mux.HandleFunc("GET /install.sh", h.installScript)
 	mux.HandleFunc("GET /r/{id}", h.resultPage)
 	mux.HandleFunc("GET /results", h.resultsPage)
+	mux.HandleFunc("GET /view", h.viewPage)
 	mux.HandleFunc("GET /{$}", h.indexPage)
 	mux.Handle("GET /static/", staticHandler(web.Static))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })

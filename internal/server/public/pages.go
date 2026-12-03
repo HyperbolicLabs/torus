@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/HyperbolicLabs/torus/internal/share"
 	"github.com/HyperbolicLabs/torus/internal/store"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 	"github.com/HyperbolicLabs/torus/web"
@@ -36,6 +37,7 @@ var (
 	indexTmpl   = parsePage("index.html")
 	resultTmpl  = parsePage("result.html")
 	resultsTmpl = parsePage("results.html")
+	viewTmpl    = parsePage("view.html")
 	errorTmpl   = parsePage("error.html")
 )
 
@@ -288,4 +290,14 @@ func memSize(n int64) string {
 		return fmt.Sprintf("%.1f TiB", gib/1024)
 	}
 	return fmt.Sprintf("%.0f GiB", gib)
+}
+
+// viewPage serves the shell that draws a shared result from the URL
+// fragment in the browser. The fragment never reaches the server, so the
+// response is the same for every link and can be cached.
+func (h *handler) viewPage(w http.ResponseWriter, r *http.Request) {
+	setPublicCaching(w)
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Robots-Tag", "noindex")
+	h.render(w, r, viewTmpl, http.StatusOK, struct{ MaxEncoded int }{share.MaxEncoded})
 }

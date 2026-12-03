@@ -392,3 +392,19 @@ func TestListFilters(t *testing.T) {
 		t.Errorf("nodes=2 matched %d single-node results", list.Total)
 	}
 }
+
+func TestViewPage(t *testing.T) {
+	f := newFixture(t)
+	rec := f.do("GET", "/view", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /view = %d", rec.Code)
+	}
+	for k, want := range map[string]string{"X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"} {
+		if got := rec.Header().Get(k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	if b := rec.Body.String(); !strings.Contains(b, "Not published or verified") || !strings.Contains(b, "/static/view.js") {
+		t.Error("view page must carry the unverified banner and its script")
+	}
+}

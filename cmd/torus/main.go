@@ -44,6 +44,7 @@ Usage:
                                 multi-node: --hosts a,b | --hostfile f, or
                                 discovered from an MPI hostfile
   torus submit RESULT.json      publish a result saved by an earlier run
+  torus link RESULT.json        print a view link for a saved result
   torus inventory               print the host inventory as JSON
   torus version                 print the version
 
@@ -69,6 +70,8 @@ func dispatch(ctx context.Context, args []string) error {
 		return benchCmd(ctx, args[1:])
 	case "submit":
 		return submitCmd(ctx, args[1:])
+	case "link":
+		return linkCmd(args[1:])
 	case "inventory":
 		fs := flag.NewFlagSet("inventory", flag.ContinueOnError)
 		noCPU := fs.Bool("no-cpu", false, "omit CPU model")
@@ -218,23 +221,50 @@ func benchNCCL(ctx context.Context, args []string) error {
 
 // submitCmd publishes a result saved by an earlier run.
 func submitCmd(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("submit", flag.ContinueOnError)
-	endpoint := fs.String("endpoint", envOr("TORUS_ENDPOINT", defaultEndpoint), "results API endpoint")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() != 1 {
-		return errors.New("usage: torus submit [--endpoint URL] RESULT.json")
-	}
-	b, err := os.ReadFile(fs.Arg(0))
+	endpoint, sub, err := savedResult("submit", args)
 	if err != nil {
 		return err
 	}
+	return publish(ctx, endpoint, sub, os.Stderr)
+}
+
+// linkCmd prints a view link for a result saved by an earlier run.
+func linkCmd(args []string) error {
+	endpoint, sub, err := savedResult("link", args)
+	if err != nil {
+		return err
+	}
+	v, err := share.FromSubmission(sub)
+	if err != nil {
+		return err
+	}
+	link, err := share.URL(endpoint, v)
+	if err != nil {
+		return err
+	}
+	fmt.Println(link)
+	return nil
+}
+
+// savedResult parses "[--endpoint URL] RESULT.json" and reads the result.
+func savedResult(name string, args []string) (string, *v1alpha1.Submission, error) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	endpoint := fs.String("endpoint", envOr("TORUS_ENDPOINT", defaultEndpoint), "results API endpoint")
+	if err := fs.Parse(args); err != nil {
+		return "", nil, err
+	}
+	if fs.NArg() != 1 {
+		return "", nil, fmt.Errorf("usage: torus %s [--endpoint URL] RESULT.json", name)
+	}
+	b, err := os.ReadFile(fs.Arg(0))
+	if err != nil {
+		return "", nil, err
+	}
 	var sub v1alpha1.Submission
 	if err := json.Unmarshal(b, &sub); err != nil {
-		return fmt.Errorf("%s: %w", fs.Arg(0), err)
+		return "", nil, fmt.Errorf("%s: %w", fs.Arg(0), err)
 	}
-	return publish(ctx, *endpoint, &sub, os.Stderr)
+	return *endpoint, &sub, nil
 }
 
 func saveJSON(path string, v any) error {
