@@ -6,217 +6,219 @@
     "startedAt": "2026-12-03T05:32:10.118503113Z",
     "finishedAt": "2026-12-03T05:33:53.040884807Z"
   },
-  "host": {
-    "digest": "sha256:93a7e2b7c08a83d199891c7bff0c2669871783c6b9346a2c292cee0492a29bea",
-    "components": [
-      {
-        "kind": "gpu",
-        "digest": "sha256:122ce18fdae418623dabdefb43cf8e56dadb75919ab4c3786dce65819be32ef7"
+  "hosts": [
+    {
+      "digest": "sha256:93a7e2b7c08a83d199891c7bff0c2669871783c6b9346a2c292cee0492a29bea",
+      "components": [
+        {
+          "kind": "gpu",
+          "digest": "sha256:122ce18fdae418623dabdefb43cf8e56dadb75919ab4c3786dce65819be32ef7"
+        },
+        {
+          "kind": "gpu",
+          "digest": "sha256:3d2a6cbbc06e699eaf3981189b2fefad15b8308b3c6c6773a427b3bb36d3258b"
+        },
+        {
+          "kind": "gpu",
+          "digest": "sha256:d1fb78994932616392ed88f60fab18cdb9b53f2bf17e9a374058ef2c89dbfcb4"
+        },
+        {
+          "kind": "gpu",
+          "digest": "sha256:cecde0f5ad2906a6ec32041c1f46a072fdf9195546c9cf23e4db07af6314ea42"
+        },
+        {
+          "kind": "gpu",
+          "digest": "sha256:98248c7ecbafc8b09ee4b307c98883680c54e5267716e780e52949c887115c55"
+        },
+        {
+          "kind": "gpu",
+          "digest": "sha256:1dc6759a9029b1b0ad8c0f0462b693e8ec46c23177776db090f6e06b264fa675"
+        },
+        {
+          "kind": "gpu",
+          "digest": "sha256:74a7c82d731b1cba7c0ae2242a12cba6d53b8c80bb1dfe87ffb6c4baa3b0c3a9"
+        },
+        {
+          "kind": "gpu",
+          "digest": "sha256:fc4fe65ad37d2b08620fab4663ea81240014a641e32be030fcb3c3cd75dfe44c"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:ecbfc7048e152e076d350ef5b207bec475fb7a96f0e3e4ac87bd69aa14d68167"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:09de292cb5b8090a21acf6adc07299ab47dadd758207de2076743c35c11f1c4c"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:f3aca85e20c42e82b67a5a70da2c6130b9b33900e6119f12b3acf0e1ca6d81ca"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:1ff548319597898851fb50e63f9ff090d66a71e1102b5b2971c91baa5ea95a83"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:9243e96c787c445b5aa55c2ce83224dd0a8a775b984f6d06c1c468ef3974039a"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:bb198b9c88639a8c4c96bfe2842799959bc22e9005a2d4cede79a2a91ef54725"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:8695b58e3fba7514ece51a2a5edfb1eb076729011672710f75e771cb3ded5cd4"
+        },
+        {
+          "kind": "nic",
+          "digest": "sha256:e6cac493ffc309f576e28f460b4bc73fbcb79345529c20f7dcae960d106f5bc0"
+        }
+      ],
+      "gpus": [
+        {
+          "index": 0,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:03:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:122ce18fdae418623dabdefb43cf8e56dadb75919ab4c3786dce65819be32ef7"
+        },
+        {
+          "index": 1,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:06:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:3d2a6cbbc06e699eaf3981189b2fefad15b8308b3c6c6773a427b3bb36d3258b"
+        },
+        {
+          "index": 2,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:09:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:d1fb78994932616392ed88f60fab18cdb9b53f2bf17e9a374058ef2c89dbfcb4"
+        },
+        {
+          "index": 3,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:0C:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:cecde0f5ad2906a6ec32041c1f46a072fdf9195546c9cf23e4db07af6314ea42"
+        },
+        {
+          "index": 4,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:23:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:98248c7ecbafc8b09ee4b307c98883680c54e5267716e780e52949c887115c55"
+        },
+        {
+          "index": 5,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:26:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:1dc6759a9029b1b0ad8c0f0462b693e8ec46c23177776db090f6e06b264fa675"
+        },
+        {
+          "index": 6,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:29:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:74a7c82d731b1cba7c0ae2242a12cba6d53b8c80bb1dfe87ffb6c4baa3b0c3a9"
+        },
+        {
+          "index": 7,
+          "product": "NVIDIA H200",
+          "sku": "H200-SXM",
+          "architecture": "Hopper",
+          "memoryMiB": 143771,
+          "pciBusId": "00000000:2C:00.0",
+          "powerLimitW": 700,
+          "digest": "sha256:fc4fe65ad37d2b08620fab4663ea81240014a641e32be030fcb3c3cd75dfe44c"
+        }
+      ],
+      "cpu": {
+        "model": "06/8f",
+        "sockets": 2,
+        "cores": 212,
+        "threads": 212
       },
-      {
-        "kind": "gpu",
-        "digest": "sha256:3d2a6cbbc06e699eaf3981189b2fefad15b8308b3c6c6773a427b3bb36d3258b"
+      "memory": {
+        "totalBytes": 2003805507584
       },
-      {
-        "kind": "gpu",
-        "digest": "sha256:d1fb78994932616392ed88f60fab18cdb9b53f2bf17e9a374058ef2c89dbfcb4"
-      },
-      {
-        "kind": "gpu",
-        "digest": "sha256:cecde0f5ad2906a6ec32041c1f46a072fdf9195546c9cf23e4db07af6314ea42"
-      },
-      {
-        "kind": "gpu",
-        "digest": "sha256:98248c7ecbafc8b09ee4b307c98883680c54e5267716e780e52949c887115c55"
-      },
-      {
-        "kind": "gpu",
-        "digest": "sha256:1dc6759a9029b1b0ad8c0f0462b693e8ec46c23177776db090f6e06b264fa675"
-      },
-      {
-        "kind": "gpu",
-        "digest": "sha256:74a7c82d731b1cba7c0ae2242a12cba6d53b8c80bb1dfe87ffb6c4baa3b0c3a9"
-      },
-      {
-        "kind": "gpu",
-        "digest": "sha256:fc4fe65ad37d2b08620fab4663ea81240014a641e32be030fcb3c3cd75dfe44c"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:ecbfc7048e152e076d350ef5b207bec475fb7a96f0e3e4ac87bd69aa14d68167"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:09de292cb5b8090a21acf6adc07299ab47dadd758207de2076743c35c11f1c4c"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:f3aca85e20c42e82b67a5a70da2c6130b9b33900e6119f12b3acf0e1ca6d81ca"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:1ff548319597898851fb50e63f9ff090d66a71e1102b5b2971c91baa5ea95a83"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:9243e96c787c445b5aa55c2ce83224dd0a8a775b984f6d06c1c468ef3974039a"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:bb198b9c88639a8c4c96bfe2842799959bc22e9005a2d4cede79a2a91ef54725"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:8695b58e3fba7514ece51a2a5edfb1eb076729011672710f75e771cb3ded5cd4"
-      },
-      {
-        "kind": "nic",
-        "digest": "sha256:e6cac493ffc309f576e28f460b4bc73fbcb79345529c20f7dcae960d106f5bc0"
-      }
-    ],
-    "gpus": [
-      {
-        "index": 0,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:03:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:122ce18fdae418623dabdefb43cf8e56dadb75919ab4c3786dce65819be32ef7"
-      },
-      {
-        "index": 1,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:06:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:3d2a6cbbc06e699eaf3981189b2fefad15b8308b3c6c6773a427b3bb36d3258b"
-      },
-      {
-        "index": 2,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:09:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:d1fb78994932616392ed88f60fab18cdb9b53f2bf17e9a374058ef2c89dbfcb4"
-      },
-      {
-        "index": 3,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:0C:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:cecde0f5ad2906a6ec32041c1f46a072fdf9195546c9cf23e4db07af6314ea42"
-      },
-      {
-        "index": 4,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:23:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:98248c7ecbafc8b09ee4b307c98883680c54e5267716e780e52949c887115c55"
-      },
-      {
-        "index": 5,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:26:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:1dc6759a9029b1b0ad8c0f0462b693e8ec46c23177776db090f6e06b264fa675"
-      },
-      {
-        "index": 6,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:29:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:74a7c82d731b1cba7c0ae2242a12cba6d53b8c80bb1dfe87ffb6c4baa3b0c3a9"
-      },
-      {
-        "index": 7,
-        "product": "NVIDIA H200",
-        "sku": "H200-SXM",
-        "architecture": "Hopper",
-        "memoryMiB": 143771,
-        "pciBusId": "00000000:2C:00.0",
-        "powerLimitW": 700,
-        "digest": "sha256:fc4fe65ad37d2b08620fab4663ea81240014a641e32be030fcb3c3cd75dfe44c"
-      }
-    ],
-    "cpu": {
-      "model": "06/8f",
-      "sockets": 2,
-      "cores": 212,
-      "threads": 212
-    },
-    "memory": {
-      "totalBytes": 2003805507584
-    },
-    "nics": [
-      {
-        "name": "mlx5_0",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:ecbfc7048e152e076d350ef5b207bec475fb7a96f0e3e4ac87bd69aa14d68167"
-      },
-      {
-        "name": "mlx5_1",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:09de292cb5b8090a21acf6adc07299ab47dadd758207de2076743c35c11f1c4c"
-      },
-      {
-        "name": "mlx5_2",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:f3aca85e20c42e82b67a5a70da2c6130b9b33900e6119f12b3acf0e1ca6d81ca"
-      },
-      {
-        "name": "mlx5_3",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:1ff548319597898851fb50e63f9ff090d66a71e1102b5b2971c91baa5ea95a83"
-      },
-      {
-        "name": "mlx5_4",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:9243e96c787c445b5aa55c2ce83224dd0a8a775b984f6d06c1c468ef3974039a"
-      },
-      {
-        "name": "mlx5_5",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:bb198b9c88639a8c4c96bfe2842799959bc22e9005a2d4cede79a2a91ef54725"
-      },
-      {
-        "name": "mlx5_6",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:8695b58e3fba7514ece51a2a5edfb1eb076729011672710f75e771cb3ded5cd4"
-      },
-      {
-        "name": "mlx5_7",
-        "linkType": "Ethernet",
-        "rateGbps": 200,
-        "digest": "sha256:e6cac493ffc309f576e28f460b4bc73fbcb79345529c20f7dcae960d106f5bc0"
-      }
-    ],
-    "topology": "\tGPU0\tGPU1\tGPU2\tGPU3\tGPU4\tGPU5\tGPU6\tGPU7\tNIC0\tNIC1\tNIC2\tNIC3\tNIC4\tNIC5\tNIC6\tNIC7\tCPU Affinity\tNUMA Affinity\tGPU NUMA ID\nGPU0\t X \tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tPIX\tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU1\tNV18\t X \tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tPHB\tPIX\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU2\tNV18\tNV18\t X \tNV18\tNV18\tNV18\tNV18\tNV18\tPHB\tPHB\tPIX\tPHB\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU3\tNV18\tNV18\tNV18\t X \tNV18\tNV18\tNV18\tNV18\tPHB\tPHB\tPHB\tPIX\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU4\tNV18\tNV18\tNV18\tNV18\t X \tNV18\tNV18\tNV18\tSYS\tSYS\tSYS\tSYS\tPIX\tPHB\tPHB\tPHB\t106-211\t1\t\tN/A\nGPU5\tNV18\tNV18\tNV18\tNV18\tNV18\t X \tNV18\tNV18\tSYS\tSYS\tSYS\tSYS\tPHB\tPIX\tPHB\tPHB\t106-211\t1\t\tN/A\nGPU6\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\t X \tNV18\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPIX\tPHB\t106-211\t1\t\tN/A\nGPU7\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\t X \tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\tPIX\t106-211\t1\t\tN/A\nNIC0\tPIX\tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t X \tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC1\tPHB\tPIX\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\t X \tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC2\tPHB\tPHB\tPIX\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\t X \tPHB\tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC3\tPHB\tPHB\tPHB\tPIX\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\t X \tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC4\tSYS\tSYS\tSYS\tSYS\tPIX\tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t X \tPHB\tPHB\tPHB\t\t\t\t\nNIC5\tSYS\tSYS\tSYS\tSYS\tPHB\tPIX\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\t X \tPHB\tPHB\t\t\t\t\nNIC6\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPIX\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\t X \tPHB\t\t\t\t\nNIC7\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\tPIX\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\t X \t\t\t\t\n\nLegend:\n\n  X    = Self\n  SYS  = Connection traversing PCIe as well as the SMP interconnect between NUMA nodes (e.g., QPI/UPI)\n  NODE = Connection traversing PCIe as well as the interconnect between PCIe Host Bridges within a NUMA node\n  PHB  = Connection traversing PCIe as well as a PCIe Host Bridge (typically the CPU)\n  PXB  = Connection traversing multiple PCIe bridges (without traversing the PCIe Host Bridge)\n  PIX  = Connection traversing at most a single PCIe bridge\n  NV#  = Connection traversing a bonded set of # NVLinks\n\nNIC Legend:\n\n  NIC0: mlx5_0\n  NIC1: mlx5_1\n  NIC2: mlx5_2\n  NIC3: mlx5_3\n  NIC4: mlx5_4\n  NIC5: mlx5_5\n  NIC6: mlx5_6\n  NIC7: mlx5_7\n\n"
-  },
+      "nics": [
+        {
+          "name": "mlx5_0",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:ecbfc7048e152e076d350ef5b207bec475fb7a96f0e3e4ac87bd69aa14d68167"
+        },
+        {
+          "name": "mlx5_1",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:09de292cb5b8090a21acf6adc07299ab47dadd758207de2076743c35c11f1c4c"
+        },
+        {
+          "name": "mlx5_2",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:f3aca85e20c42e82b67a5a70da2c6130b9b33900e6119f12b3acf0e1ca6d81ca"
+        },
+        {
+          "name": "mlx5_3",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:1ff548319597898851fb50e63f9ff090d66a71e1102b5b2971c91baa5ea95a83"
+        },
+        {
+          "name": "mlx5_4",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:9243e96c787c445b5aa55c2ce83224dd0a8a775b984f6d06c1c468ef3974039a"
+        },
+        {
+          "name": "mlx5_5",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:bb198b9c88639a8c4c96bfe2842799959bc22e9005a2d4cede79a2a91ef54725"
+        },
+        {
+          "name": "mlx5_6",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:8695b58e3fba7514ece51a2a5edfb1eb076729011672710f75e771cb3ded5cd4"
+        },
+        {
+          "name": "mlx5_7",
+          "linkType": "Ethernet",
+          "rateGbps": 200,
+          "digest": "sha256:e6cac493ffc309f576e28f460b4bc73fbcb79345529c20f7dcae960d106f5bc0"
+        }
+      ],
+      "topology": "\tGPU0\tGPU1\tGPU2\tGPU3\tGPU4\tGPU5\tGPU6\tGPU7\tNIC0\tNIC1\tNIC2\tNIC3\tNIC4\tNIC5\tNIC6\tNIC7\tCPU Affinity\tNUMA Affinity\tGPU NUMA ID\nGPU0\t X \tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tPIX\tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU1\tNV18\t X \tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tPHB\tPIX\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU2\tNV18\tNV18\t X \tNV18\tNV18\tNV18\tNV18\tNV18\tPHB\tPHB\tPIX\tPHB\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU3\tNV18\tNV18\tNV18\t X \tNV18\tNV18\tNV18\tNV18\tPHB\tPHB\tPHB\tPIX\tSYS\tSYS\tSYS\tSYS\t0-105\t0\t\tN/A\nGPU4\tNV18\tNV18\tNV18\tNV18\t X \tNV18\tNV18\tNV18\tSYS\tSYS\tSYS\tSYS\tPIX\tPHB\tPHB\tPHB\t106-211\t1\t\tN/A\nGPU5\tNV18\tNV18\tNV18\tNV18\tNV18\t X \tNV18\tNV18\tSYS\tSYS\tSYS\tSYS\tPHB\tPIX\tPHB\tPHB\t106-211\t1\t\tN/A\nGPU6\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\t X \tNV18\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPIX\tPHB\t106-211\t1\t\tN/A\nGPU7\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\tNV18\t X \tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\tPIX\t106-211\t1\t\tN/A\nNIC0\tPIX\tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t X \tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC1\tPHB\tPIX\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\t X \tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC2\tPHB\tPHB\tPIX\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\t X \tPHB\tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC3\tPHB\tPHB\tPHB\tPIX\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\t X \tSYS\tSYS\tSYS\tSYS\t\t\t\t\nNIC4\tSYS\tSYS\tSYS\tSYS\tPIX\tPHB\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\t X \tPHB\tPHB\tPHB\t\t\t\t\nNIC5\tSYS\tSYS\tSYS\tSYS\tPHB\tPIX\tPHB\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\t X \tPHB\tPHB\t\t\t\t\nNIC6\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPIX\tPHB\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\t X \tPHB\t\t\t\t\nNIC7\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\tPIX\tSYS\tSYS\tSYS\tSYS\tPHB\tPHB\tPHB\t X \t\t\t\t\n\nLegend:\n\n  X    = Self\n  SYS  = Connection traversing PCIe as well as the SMP interconnect between NUMA nodes (e.g., QPI/UPI)\n  NODE = Connection traversing PCIe as well as the interconnect between PCIe Host Bridges within a NUMA node\n  PHB  = Connection traversing PCIe as well as a PCIe Host Bridge (typically the CPU)\n  PXB  = Connection traversing multiple PCIe bridges (without traversing the PCIe Host Bridge)\n  PIX  = Connection traversing at most a single PCIe bridge\n  NV#  = Connection traversing a bonded set of # NVLinks\n\nNIC Legend:\n\n  NIC0: mlx5_0\n  NIC1: mlx5_1\n  NIC2: mlx5_2\n  NIC3: mlx5_3\n  NIC4: mlx5_4\n  NIC5: mlx5_5\n  NIC6: mlx5_6\n  NIC7: mlx5_7\n\n"
+    }
+  ],
   "environment": {
     "kernel": "6.8.0-142-generic",
     "os": "Ubuntu 24.04.5 LTS",
@@ -241,6 +243,7 @@
   "runs": [
     {
       "op": "all_reduce",
+      "scope": "host",
       "args": [
         "-b",
         "8",
@@ -857,6 +860,7 @@
     },
     {
       "op": "all_gather",
+      "scope": "host",
       "args": [
         "-b",
         "8",
@@ -1473,6 +1477,7 @@
     },
     {
       "op": "reduce_scatter",
+      "scope": "host",
       "args": [
         "-b",
         "8",
@@ -2089,6 +2094,7 @@
     },
     {
       "op": "alltoall",
+      "scope": "host",
       "args": [
         "-b",
         "8",
@@ -2705,6 +2711,7 @@
     },
     {
       "op": "sendrecv",
+      "scope": "host",
       "args": [
         "-b",
         "8",
