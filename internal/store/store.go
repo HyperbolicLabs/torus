@@ -134,8 +134,14 @@ const (
 // Page is one page of a list and the number of results matching its filter.
 type Page struct {
 	Items []Summary
+	// Total counts the listed results matching the filter, up to
+	// MaxPageTotal: counting stops there, so the cost of a list request
+	// doesn't grow with the table.
 	Total int
 }
+
+// MaxPageTotal caps Page.Total.
+const MaxPageTotal = 10000
 
 // SKUCount is the number of listed submissions for one SKU.
 type SKUCount struct {
@@ -146,8 +152,11 @@ type SKUCount struct {
 // Public is what the internet-facing listener may do.
 type Public interface {
 	// Create stores s. If a submission with the same PayloadDigest exists,
-	// it replaces that submission's manage token hash instead and returns
-	// its id and status with created=false.
+	// it returns that submission's id and status with created=false and
+	// changes nothing: in particular its manage token stays the one issued
+	// first, so holding a copy of a document never grants control of it.
+	// A document whose submission was deleted is refused with ErrGone, so a
+	// deletion can't be undone by posting the document again.
 	Create(ctx context.Context, s *NewSubmission) (id, status string, created bool, err error)
 	// Get returns a listed or quarantined submission; ErrGone if deleted.
 	Get(ctx context.Context, id string) (*Result, error)

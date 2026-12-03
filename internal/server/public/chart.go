@@ -19,6 +19,10 @@ const (
 	plotW, plotH           = chartW - padL - padR, chartH - padT - padB
 	labelGap               = 13 // minimum vertical gap between end labels
 	xTickEvery             = 4  // label every 4th doubling: 8 B, 128 B, 2 KiB, ...
+	// maxChartOps caps the collectives drawn and tabulated. A page shows
+	// one run per collective; validate bounds the rows of each.
+	maxChartOps = 8
+	maxTicks    = 24 // per axis; a scale that would need more is not drawn
 )
 
 // opSlot fixes each collective's series color, so an op looks the same on
@@ -61,17 +65,10 @@ type chart struct {
 // sizeCharts draws bus bandwidth and latency against message size for the
 // runs that represent the submission (fabric runs on multi-node results).
 func sizeCharts(runs []v1alpha1.NCCLRun, nodes int) []chart {
-	scope := headlineScope(nodes)
-	var use []v1alpha1.NCCLRun
-	for _, r := range runs {
-		if runScope(r) == scope && len(r.Rows) > 1 {
-			use = append(use, r)
-		}
-	}
+	use := chartRuns(runs, nodes, 2)
 	if len(use) == 0 {
 		return nil
 	}
-	slices.SortStableFunc(use, func(a, b v1alpha1.NCCLRun) int { return slotOrder(a.Op) - slotOrder(b.Op) })
 	return []chart{
 		build("busbw", "Bus bandwidth by message size",
 			"Out-of-place bus bandwidth in GB/s against message size, one line per collective.",
@@ -80,6 +77,28 @@ func sizeCharts(runs []v1alpha1.NCCLRun, nodes int) []chart {
 			"Out-of-place time per operation in microseconds against message size, log scale, one line per collective.",
 			use, func(s v1alpha1.NCCLStat) float64 { return s.TimeUS }, true, "µs"),
 	}
+}
+
+// chartRuns picks the runs a result page draws: at the result's scope, with
+// at least minRows rows, the first of each collective, at most maxChartOps,
+// in slot order. One run per collective keeps a page's size proportional to
+// what it shows, however many runs a document holds.
+func chartRuns(runs []v1alpha1.NCCLRun, nodes, minRows int) []v1alpha1.NCCLRun {
+	scope := headlineScope(nodes)
+	var use []v1alpha1.NCCLRun
+	seen := map[string]bool{}
+	for _, r := range runs {
+		if runScope(r) != scope || len(r.Rows) < minRows || seen[r.Op] {
+			continue
+		}
+		seen[r.Op] = true
+		use = append(use, r)
+	}
+	slices.SortStableFunc(use, func(a, b v1alpha1.NCCLRun) int { return slotOrder(a.Op) - slotOrder(b.Op) })
+	if len(use) > maxChartOps {
+		use = use[:maxChartOps]
+	}
+	return use
 }
 
 func slotOrder(op string) int {
@@ -108,7 +127,7 @@ func build(id, title, desc string, runs []v1alpha1.NCCLRun, val func(v1alpha1.NC
 			}
 		}
 	}
-	if hi == 0 || maxS <= minS {
+	if hi == 0 || maxS <= minS || math.IsInf(hi, 0) || math.IsNaN(hi) {
 		return c
 	}
 	x0, x1 := math.Log2(float64(minS)), math.Log2(float64(maxS))
@@ -120,14 +139,21 @@ func build(id, title, desc string, runs []v1alpha1.NCCLRun, val func(v1alpha1.NC
 		if d1 == d0 {
 			d1++
 		}
-		y = func(v float64) float64 { return padT + plotH - (math.Log10(v)-d0)/(d1-d0)*plotH }
+		d0 = max(d0, d1-maxTicks+1) // values that small sit on the axis
+		y = func(v float64) float64 { return padT + plotH - (max(math.Log10(v), d0)-d0)/(d1-d0)*plotH }
 		for d := d0; d <= d1; d++ {
 			c.YTicks = append(c.YTicks, tick{y(math.Pow(10, d)), compact(math.Pow(10, d))})
 		}
 	} else {
 		top, step := niceScale(hi)
 		y = func(v float64) float64 { return padT + plotH - v/top*plotH }
-		for v := 0.0; v <= top+step/2; v += step {
+		// Counted, not accumulated: v += step never reaches top when step
+		// is below top's float precision.
+		for i := 0; i <= maxTicks; i++ {
+			v := float64(i) * step
+			if v > top+step/2 {
+				break
+			}
 			c.YTicks = append(c.YTicks, tick{y(v), compact(v)})
 		}
 	}
@@ -241,14 +267,7 @@ type sizeRow struct {
 }
 
 func sizeTables(runs []v1alpha1.NCCLRun, nodes int) []sizeTable {
-	scope := headlineScope(nodes)
-	var use []v1alpha1.NCCLRun
-	for _, r := range runs {
-		if runScope(r) == scope && len(r.Rows) > 0 {
-			use = append(use, r)
-		}
-	}
-	slices.SortStableFunc(use, func(a, b v1alpha1.NCCLRun) int { return slotOrder(a.Op) - slotOrder(b.Op) })
+	use := chartRuns(runs, nodes, 1)
 	mk := func(caption string, val func(v1alpha1.NCCLStat) float64) sizeTable {
 		t := sizeTable{Caption: caption}
 		cells := map[int64][]string{}

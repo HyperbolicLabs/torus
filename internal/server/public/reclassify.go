@@ -78,7 +78,7 @@ func RunReclassifier(ctx context.Context, st store.Classifier, log *slog.Logger,
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		if n, err := Reclassify(ctx, st, log); err != nil && ctx.Err() == nil {
+		if n, err := reclassifyOnce(ctx, st, log); err != nil && ctx.Err() == nil {
 			log.Error("reclassify", "err", err)
 		} else if n > 0 {
 			log.Info("reclassify done", "updated", n, "rules_version", rulesVersion)
@@ -89,4 +89,15 @@ func RunReclassifier(ctx context.Context, st store.Classifier, log *slog.Logger,
 		case <-t.C:
 		}
 	}
+}
+
+// reclassifyOnce is Reclassify that reports a panic as an error: a stored
+// document the rules can't handle must not take the server down with it.
+func reclassifyOnce(ctx context.Context, st store.Classifier, log *slog.Logger) (n int, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panic: %v", p)
+		}
+	}()
+	return Reclassify(ctx, st, log)
 }

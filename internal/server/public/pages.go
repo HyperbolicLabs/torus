@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +59,9 @@ type indexView struct {
 // Hidden is how many listed results the anonymous page leaves out.
 func (v indexView) Hidden() int { return v.Total - len(v.Results) }
 
+// TotalText is Total as shown: counting stops at store.MaxPageTotal.
+func (v indexView) TotalText() string { return totalText(v.Total) }
+
 func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	sku := r.URL.Query().Get("sku")
 	skus, err := h.st.SKUs(r.Context())
@@ -105,6 +109,16 @@ type resultsView struct {
 
 // Hidden is how many matching results the anonymous page leaves out.
 func (v resultsView) Hidden() int { return v.Total - len(v.Results) }
+
+// TotalText is Total as shown: counting stops at store.MaxPageTotal.
+func (v resultsView) TotalText() string { return totalText(v.Total) }
+
+func totalText(n int) string {
+	if n >= store.MaxPageTotal {
+		return strconv.Itoa(store.MaxPageTotal) + "+"
+	}
+	return strconv.Itoa(n)
+}
 
 // resultsPage is the full results table with filters.
 func (h *handler) resultsPage(w http.ResponseWriter, r *http.Request) {
@@ -247,7 +261,7 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, t *template.Tem
 }
 
 func (h *handler) pageError(w http.ResponseWriter, r *http.Request, err error) {
-	h.log.Error("page failed", "path", r.URL.Path, "err", err)
+	h.log.Error("page failed", "route", r.Pattern, "err", err) // not the path: see serverError
 	w.Header().Set("Cache-Control", "no-store")
 	var buf bytes.Buffer
 	if errorTmpl.ExecuteTemplate(&buf, "layout", "Something went wrong. Try again shortly.") != nil {

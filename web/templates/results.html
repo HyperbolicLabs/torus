@@ -40,7 +40,7 @@
     <a class="reset" href="/results">Reset</a>
   </form>
 
-  <p class="count" role="status">{{.Total}} result{{if ne .Total 1}}s{{end}}</p>
+  <p class="count" role="status">{{.TotalText}} result{{if ne .Total 1}}s{{end}}</p>
 
   {{if .Results}}
   <div class="table-wrap">
@@ -69,8 +69,8 @@
   </div>
   {{if gt .Hidden 0}}
   <div class="more">
-    <p>Showing {{len .Results}} of {{.Total}} matching results. Narrow the filters, or use a free account to see every result.</p>
-    {{if .SignupURL}}<a class="button" href="{{.SignupURL}}">Sign up to see all {{.Total}}</a>{{else}}<span class="button disabled" aria-disabled="true">Accounts coming soon</span>{{end}}
+    <p>Showing {{len .Results}} of {{.TotalText}} matching results. Narrow the filters, or use a free account to see every result.</p>
+    {{if .SignupURL}}<a class="button" href="{{.SignupURL}}">Sign up to see all {{.TotalText}}</a>{{else}}<span class="button disabled" aria-disabled="true">Accounts coming soon</span>{{end}}
   </div>
   {{end}}
   {{else}}

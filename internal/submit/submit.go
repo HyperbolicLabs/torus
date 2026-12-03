@@ -3,6 +3,7 @@ package submit
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -29,6 +30,24 @@ type Response struct {
 	ManageToken string `json:"manageToken,omitempty"`
 }
 
+// gzipAbove is the document size past which Post compresses it. Documents
+// that size come from multi-node runs, whose hosts repeat each other, and
+// compress many times over. Smaller ones go as they are, which every
+// server version accepts.
+const gzipAbove = 1 << 20
+
+func gzipped(b []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(b); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 // Post sends s to endpoint. token is optional: anonymous submissions are
 // accepted but rate limited.
 func Post(ctx context.Context, endpoint, token, userAgent string, s *v1alpha1.Submission) (*Response, error) {
@@ -36,13 +55,23 @@ func Post(ctx context.Context, endpoint, token, userAgent string, s *v1alpha1.Su
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	encoding := ""
+	if len(body) > gzipAbove {
+		if body, err = gzipped(body); err != nil {
+			return nil, err
+		}
+		encoding = "gzip"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if encoding != "" {
+		req.Header.Set("Content-Encoding", encoding)
+	}
 	req.Header.Set("User-Agent", userAgent)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

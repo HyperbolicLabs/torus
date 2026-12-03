@@ -2,10 +2,18 @@ package submit
 
 import (
 	"bufio"
+	"compress/gzip"
+	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 
 func TestSaveReceipt(t *testing.T) {
@@ -34,5 +42,45 @@ func TestSaveReceipt(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("receipts = %d, want 2", n)
+	}
+}
+
+// Large documents are sent gzipped; small ones as they are, which every
+// server accepts.
+func TestPostCompressesLargeDocuments(t *testing.T) {
+	for _, tc := range []struct {
+		hosts int
+		gzip  bool
+	}{{1, false}, {200, true}} {
+		var got string
+		var decoded v1alpha1.Submission
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got = r.Header.Get("Content-Encoding")
+			var body io.Reader = r.Body
+			if got == "gzip" {
+				zr, err := gzip.NewReader(r.Body)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				body = zr
+			}
+			if err := json.NewDecoder(body).Decode(&decoded); err != nil {
+				t.Error(err)
+			}
+			w.WriteHeader(http.StatusCreated)
+			io.WriteString(w, `{"id":"x","url":"u","status":"listed"}`)
+		}))
+		sub := &v1alpha1.Submission{Kind: "k"}
+		for range tc.hosts {
+			sub.Hosts = append(sub.Hosts, v1alpha1.Host{Topology: strings.Repeat("GPU0\tNV18\t", 600)})
+		}
+		if _, err := Post(context.Background(), srv.URL, "", "test", sub); err != nil {
+			t.Fatal(err)
+		}
+		srv.Close()
+		if (got == "gzip") != tc.gzip || len(decoded.Hosts) != tc.hosts {
+			t.Errorf("%d hosts: Content-Encoding %q, decoded %d hosts", tc.hosts, got, len(decoded.Hosts))
+		}
 	}
 }

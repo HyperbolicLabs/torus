@@ -291,7 +291,9 @@ func publish(ctx context.Context, endpoint string, sub *v1alpha1.Submission, log
 	for _, n := range resp.Notes {
 		fmt.Fprintf(logw, "  %s\n", n)
 	}
-	if resp.ManageToken != "" {
+	if resp.ManageToken == "" {
+		fmt.Fprintf(logw, "this result was already submitted; its manage token went to the first submission\n")
+	} else {
 		if dir, err := os.UserConfigDir(); err == nil {
 			path, err := submit.SaveReceipt(filepath.Join(dir, "torus"), submit.Receipt{
 				ID: resp.ID, URL: resp.URL, ManageToken: resp.ManageToken, SubmittedAt: time.Now().UTC(),

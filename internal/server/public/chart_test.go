@@ -1,6 +1,7 @@
 package public
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
@@ -32,5 +33,47 @@ func TestSizeCharts(t *testing.T) {
 	}
 	if top, step := niceScale(489.3); top != 500 || step != 100 {
 		t.Errorf("niceScale(489.3) = %v, %v", top, step)
+	}
+}
+
+// Charts stay bounded whatever the numbers: a value near the float limit
+// once made the tick loop run forever.
+func TestSizeChartsExtremeValues(t *testing.T) {
+	for _, v := range []float64{1.7e308, 1e-300, 5e-324} {
+		runs := []v1alpha1.NCCLRun{{Op: "all_reduce", Rows: []v1alpha1.NCCLRow{
+			{SizeBytes: 8, OutOfPlace: v1alpha1.NCCLStat{BusBW: v, TimeUS: v}},
+			{SizeBytes: 1 << 30, OutOfPlace: v1alpha1.NCCLStat{BusBW: 1, TimeUS: 1}},
+		}}}
+		for _, c := range sizeCharts(runs, 1) {
+			if len(c.YTicks) > maxTicks+1 || len(c.XTicks) > maxTicks+1 {
+				t.Errorf("%g: %s has %d y ticks, %d x ticks", v, c.ID, len(c.YTicks), len(c.XTicks))
+			}
+		}
+	}
+}
+
+// A page draws and tabulates one run per collective, at most maxChartOps,
+// however many runs the document holds.
+func TestChartRunsBounded(t *testing.T) {
+	var runs []v1alpha1.NCCLRun
+	for i := range maxRuns {
+		op := "all_reduce"
+		if i%2 == 1 {
+			op = fmt.Sprintf("op%d", i)
+		}
+		var rows []v1alpha1.NCCLRow
+		for j := range maxRowsPerRun {
+			rows = append(rows, v1alpha1.NCCLRow{SizeBytes: int64(i*maxRowsPerRun + j + 1), OutOfPlace: v1alpha1.NCCLStat{BusBW: 1, TimeUS: 1}})
+		}
+		runs = append(runs, v1alpha1.NCCLRun{Op: op, Rows: rows})
+	}
+	use := chartRuns(runs, 1, 1)
+	if len(use) != maxChartOps || use[0].Op != "all_reduce" {
+		t.Fatalf("chartRuns kept %d runs, first %q", len(use), use[0].Op)
+	}
+	for _, tb := range sizeTables(runs, 1) {
+		if len(tb.Ops) != maxChartOps || len(tb.Rows) > maxChartOps*maxRowsPerRun {
+			t.Errorf("%s: %d columns, %d rows", tb.Caption, len(tb.Ops), len(tb.Rows))
+		}
 	}
 }
