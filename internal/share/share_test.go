@@ -10,7 +10,7 @@ import (
 )
 
 func TestRoundTrip(t *testing.T) {
-	b, err := os.ReadFile("../../testdata/payloads/h200-sxm-8gpu-dryrun.json")
+	b, err := os.ReadFile("../../testdata/payloads/h200-sxm-8gpu.json")
 	if err != nil {
 		t.Fatal(err)
 	}

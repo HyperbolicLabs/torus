@@ -1,5 +1,4 @@
-# One Dockerfile for every torus command, selected with ARG BINARY (the
-# same pattern as forge's Dockerfile):
+# One Dockerfile for every torus command, selected with ARG BINARY:
 #
 #   docker build --build-arg BINARY=torus-server -t torus-server .
 #   docker build --build-arg BINARY=torus -t torus .

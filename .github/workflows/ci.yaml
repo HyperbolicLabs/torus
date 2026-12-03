@@ -132,8 +132,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same pinned release binary as forge's actionlint workflow; it uses
-      # the runner's preinstalled shellcheck for run: blocks.
+      # Pinned actionlint release; it uses the runner's preinstalled
+      # shellcheck for run: blocks.
       - name: Run actionlint
         run: |
           curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz | tar -xz actionlint

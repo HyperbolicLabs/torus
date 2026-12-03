@@ -14,6 +14,8 @@ torus site. The result is encoded in the link's fragment (after `#`), which
 browsers never send to a server: opening it uploads nothing. The installer
 verifies the binary's checksum (and its Sigstore signature if `cosign` is
 installed) and installs to `~/.local/bin` without sudo. No account is needed.
+Release binaries are built for Linux (amd64 and arm64); they are also on the
+[releases page](https://github.com/HyperbolicLabs/torus/releases).
 
 ## Publishing and privacy
 
@@ -25,6 +27,7 @@ torus bench --ui              # ... and print a view link (never uploaded)
 torus bench --json            # print the result document to stdout
 torus bench --submit          # publish to the public results
 torus submit RESULT.json      # publish a result you saved earlier
+torus link RESULT.json        # print a view link for a saved result
 torus inventory               # just the hardware inventory
 ```
 
@@ -67,8 +70,8 @@ slow fabric can be told apart from a slow host (`--baseline=false` skips it).
 Serial numbers, UUIDs, MACs/GUIDs and hostnames **never leave the machine**.
 Each hardware identifier is replaced with a domain-separated SHA-256 digest,
 and the service re-keys these with a private key before publishing anything.
-The service does see the IP address you submit from; it stores only a keyed
-hash of the network prefix, for rate limiting. See
+The service sees the IP address you submit from; torus-server stores nothing
+derived from it and does not log it. See
 [docs/schema.md](docs/schema.md) for the format and
 [api/openapi.yaml](api/openapi.yaml) for the API.
 
@@ -89,7 +92,7 @@ docker run -d --name torus-pg -e POSTGRES_PASSWORD=torus -p 5432:5432 postgres:1
 TORUS_DATABASE_URL='postgres://postgres:torus@localhost:5432/postgres?sslmode=disable' \
 TORUS_PEPPER=dev-only-pepper \
 go run ./cmd/torus-server --base-url http://localhost:8080
-curl -X POST --data-binary @testdata/payloads/h200-sxm-8gpu-dryrun.json localhost:8080/v1/submissions
+curl -X POST --data-binary @testdata/payloads/h200-sxm-8gpu.json localhost:8080/v1/submissions
 ```
 
 The admin API listens on `127.0.0.1:9090`. See
