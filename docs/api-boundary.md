@@ -52,13 +52,11 @@ the admin API. The server stores no data derived from client IP addresses.
   `ResultDetail`), never stored rows; `/raw` is the stored redacted,
   re-keyed document.
 - Validation the server does itself: labels match `^[A-Za-z0-9._-]{1,63}$`,
-  max 8, else 422. NCCL variables outside the allowlist (`NCCL_ALGO`,
-  `NCCL_PROTO`, `NCCL_IB_*`, `NCCL_NET_GDR_*`, `NCCL_P2P_*`, `NCCL_NVLS_ENABLE`,
-  `NCCL_CROSS_NIC`, `NCCL_{MIN,MAX}_NCHANNELS`, `NCCL_NCHANNELS_PER_NET_PEER`,
-  `NCCL_{MIN,MAX}_CTAS`, `NCCL_BUFFSIZE`, `NCCL_NTHREADS`,
-  `NCCL_COLLNET_ENABLE`, `NCCL_PXN_DISABLE`, `NCCL_SHM_DISABLE`,
-  `NCCL_CUMEM_ENABLE`, `NCCL_NET_SHARED_BUFFERS`), and any name containing `IFNAME`,
-  `ADDR` or `HOST`, are stored as `<redacted>`.
+  max 8, else 422. NCCL variables are published as set,
+  except values that may identify a machine or network: names containing
+  `IFNAME`, `ADDR`, `HOST`, `COMM_ID`, `FILE` or `PATH`, and values holding
+  a `/`, an IPv4 address or more than 256 characters, are stored as
+  `<redacted>`.
 - Caching: listed results, lists and `/` get `public, max-age=60,
   stale-while-revalidate=300`. Non-listed results get `no-store`,
   `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`. `GET /v1/*` sends

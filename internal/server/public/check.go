@@ -57,29 +57,28 @@ func validateLabels(labels map[string]string) error {
 
 const redacted = "<redacted>"
 
-// ncclAllowed lists NCCL variables whose values are published. Names ending
-// in "_" are prefixes. Every other value is replaced by "<redacted>": the
+// NCCL variables are published as set, so a result shows the configuration
+// that produced it. A value is replaced by "<redacted>" only when it may
+// identify a machine or network: by name (interfaces, addresses, hosts,
+// bootstrap IDs, file paths) or by content (a path or an IPv4 address). The
 // client redacts too, but the server doesn't rely on it.
-var ncclAllowed = []string{
-	"NCCL_ALGO", "NCCL_PROTO", "NCCL_IB_", "NCCL_NET_GDR_", "NCCL_P2P_",
-	"NCCL_NVLS_ENABLE", "NCCL_CROSS_NIC", "NCCL_MIN_NCHANNELS", "NCCL_MAX_NCHANNELS",
-	"NCCL_BUFFSIZE", "NCCL_NTHREADS", "NCCL_COLLNET_ENABLE",
-	"NCCL_NCHANNELS_PER_NET_PEER", "NCCL_MIN_CTAS", "NCCL_MAX_CTAS",
-	"NCCL_PXN_DISABLE", "NCCL_SHM_DISABLE", "NCCL_CUMEM_ENABLE", "NCCL_NET_SHARED_BUFFERS",
-}
+var (
+	ncclSensitiveName = []string{"IFNAME", "ADDR", "HOST", "COMM_ID", "FILE", "PATH"}
+	ipv4RE            = regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b`)
+)
 
-func ncclVariableAllowed(name string) bool {
-	for _, bad := range []string{"IFNAME", "ADDR", "HOST"} {
+const maxNCCLValue = 256
+
+func ncclVariablePublic(name, value string) bool {
+	if !strings.HasPrefix(name, "NCCL_") {
+		return false
+	}
+	for _, bad := range ncclSensitiveName {
 		if strings.Contains(name, bad) {
 			return false
 		}
 	}
-	for _, a := range ncclAllowed {
-		if name == a || strings.HasSuffix(a, "_") && strings.HasPrefix(name, a) {
-			return true
-		}
-	}
-	return false
+	return len(value) <= maxNCCLValue && !strings.Contains(value, "/") && !ipv4RE.MatchString(value)
 }
 
 // runPeak is a run's best row, recomputed from the rows.

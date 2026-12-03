@@ -326,24 +326,28 @@ func TestNoAdminSurface(t *testing.T) {
 	}
 }
 
-func TestNCCLVariableAllowed(t *testing.T) {
-	for name, want := range map[string]bool{
-		"NCCL_ALGO":                   true,
-		"NCCL_IB_HCA":                 true,
-		"NCCL_IB_GID_INDEX":           true,
-		"NCCL_NET_GDR_LEVEL":          true,
-		"NCCL_P2P_LEVEL":              true,
-		"NCCL_NCHANNELS_PER_NET_PEER": true,
-		"NCCL_PXN_DISABLE":            true,
-		"NCCL_SOCKET_IFNAME":          false,
-		"NCCL_IB_ADDR_FAMILY":         false,
-		"NCCL_COMM_ID":                false,
-		"NCCL_HOSTID":                 false,
-		"NCCL_IB_HOST_ADDRESS":        false,
-		"FOO":                         false,
+func TestNCCLVariablePublic(t *testing.T) {
+	for _, c := range []struct {
+		name, value string
+		want        bool
+	}{
+		{"NCCL_ALGO", "Ring", true},
+		{"NCCL_IB_HCA", "mlx5_0:1,mlx5_1:1", true},
+		{"NCCL_NCHANNELS_PER_NET_PEER", "8", true},
+		{"NCCL_SOME_FUTURE_KNOB", "1", true},
+		{"NCCL_SOCKET_IFNAME", "eth0", false},
+		{"NCCL_IB_ADDR_FAMILY", "AF_INET6", false},
+		{"NCCL_COMM_ID", "node-a:1234", false},
+		{"NCCL_HOSTID", "abc", false},
+		{"NCCL_TOPO_FILE", "topo.xml", false},
+		{"NCCL_NET_PLUGIN", "/opt/plugins/libnccl-net.so", false},
+		{"NCCL_NET_PLUGIN", "aws-ofi", true},
+		{"NCCL_SOMETHING", "via 10.0.92.1", false},
+		{"NCCL_SOMETHING", strings.Repeat("x", 257), false},
+		{"FOO", "1", false},
 	} {
-		if got := ncclVariableAllowed(name); got != want {
-			t.Errorf("%s: got %v, want %v", name, got, want)
+		if got := ncclVariablePublic(c.name, c.value); got != c.want {
+			t.Errorf("%s=%q: got %v, want %v", c.name, c.value, got, c.want)
 		}
 	}
 }
