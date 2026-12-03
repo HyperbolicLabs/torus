@@ -75,13 +75,6 @@ header nav a { margin-left: 1.25rem; font-size: .875rem; color: var(--muted); te
 header nav a:hover { color: var(--fg); }
 
 .hero { position: relative; padding: 4rem 0 1rem; overflow: hidden; }
-.torus {
-  position: absolute; z-index: -1; right: 0; top: 1rem;
-  width: min(32rem, 70vw); height: auto;
-  fill: none; stroke: var(--accent); stroke-width: .7; opacity: .75;
-}
-.torus .mer { opacity: .5; }
-.torus .ring circle { fill: var(--cyan); stroke: none; }
 .pitch {
   font-weight: 500; font-size: clamp(2rem, 5vw, 3.25rem);
   line-height: 1.08; letter-spacing: -.035em; margin: 0; max-width: 16ch;
@@ -143,7 +136,6 @@ footer.site p { margin: .25rem 0; }
 
 @media (max-width: 40rem) {
   .hero { padding-top: 2.5rem; }
-  .torus { opacity: .3; }
 }
 /* "see all" call to action under the public list */
 .more {
@@ -176,3 +168,21 @@ footer.site p { margin: .25rem 0; }
   .back:hover .back-arrow, .back:focus-visible .back-arrow { transform: translateX(-3px); }
   a, .skus a { transition: color .15s, border-color .15s; }
 }
+
+/* torus hero: live canvas (torus.js) over a static SVG fallback */
+.torus {
+  position: absolute; z-index: -1; right: 0; top: .5rem;
+  width: min(31rem, 80vw); aspect-ratio: 8 / 5;
+  pointer-events: none;
+}
+.torus canvas, .torus svg { display: block; width: 100%; height: 100%; }
+.torus canvas { display: none; }
+.torus.live canvas { display: block; }
+.torus.live svg { display: none; }
+.torus svg { fill: none; stroke: var(--accent); stroke-width: 1; }
+.torus svg .back { opacity: .3; }
+.torus .gpus circle { fill: var(--fg); stroke: none; }
+@media (max-width: 40rem) {
+  .torus { opacity: .3; }
+}
+/* end torus hero */
