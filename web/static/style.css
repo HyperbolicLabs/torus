@@ -251,7 +251,11 @@ table.full td:first-child a { color: var(--fg); text-decoration-color: var(--acc
 #mode-submit:focus-visible ~ .modes label[for="mode-submit"] { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
 #mode-ui:checked ~ [data-mode="submit"],
 #mode-submit:checked ~ [data-mode="ui"] { display: none; }
-.term .flag { color: var(--accent-fg); font-weight: 500; display: inline-block; vertical-align: bottom; overflow: hidden; white-space: nowrap; }
+/* The flag types itself in (max-width below), so it is an inline-block that
+   clips. overflow: clip, not hidden: a box with overflow hidden takes its
+   bottom edge as its baseline and sits low; clip keeps the text's. It also
+   takes the command's size, not the results table's .flag size. */
+.term .flag { color: var(--accent-fg); font-size: inherit; font-weight: 500; display: inline-block; vertical-align: baseline; overflow: clip; white-space: nowrap; }
 .term code::after { content: ""; display: inline-block; width: .55em; height: 1.1em; margin-left: .2em; vertical-align: text-bottom; background: var(--accent-fg); opacity: .8; }
 .mode-note { color: var(--muted); font-size: .85rem; margin: .6rem 0 0; }
 
