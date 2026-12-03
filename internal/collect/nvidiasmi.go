@@ -53,27 +53,32 @@ func leadingNumber(s string) float64 {
 
 var nvlinkCell = regexp.MustCompile(`\bNV\d+\b`)
 
+// formFactorSuffix matches a form factor, and an optional memory size, that
+// some product names append to the model, as in "A100-SXM4-40GB".
+var formFactorSuffix = regexp.MustCompile(`-(SXM\d*|PCIE)(-\d+GB)?$`)
+
 // normalizeSKU maps an NVIDIA product name to a canonical SKU such as
-// "H200-SXM". Form factor is inferred from NVLink presence because product
-// names do not carry it reliably.
+// "H200-SXM". A form factor stated in the name wins; otherwise it is inferred
+// from NVLink presence, because product names do not carry it reliably.
 func normalizeSKU(product string, nvlink bool) string {
 	p := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(product, "NVIDIA ")))
 	f := strings.Fields(p)
 	if len(f) == 0 {
 		return "UNKNOWN"
 	}
+	model := formFactorSuffix.ReplaceAllString(f[0], "")
 	switch {
 	case strings.Contains(p, "RTX PRO 6000"):
 		return "RTX-PRO-6000"
 	case strings.HasPrefix(p, "GB"):
-		return f[0] + "-NVL"
+		return model + "-NVL"
 	case strings.Contains(p, "NVL"):
-		return f[0] + "-NVL"
+		return model + "-NVL"
 	case strings.Contains(p, "PCIE"):
-		return f[0] + "-PCIe"
-	case nvlink:
-		return f[0] + "-SXM"
+		return model + "-PCIe"
+	case nvlink || strings.Contains(p, "-SXM"):
+		return model + "-SXM"
 	default:
-		return f[0] + "-PCIe"
+		return model + "-PCIe"
 	}
 }

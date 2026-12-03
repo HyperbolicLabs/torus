@@ -37,6 +37,13 @@ func TestNormalizeSKU(t *testing.T) {
 		{"NVIDIA B200", true, "B200-SXM"},
 		{"NVIDIA GB300", true, "GB300-NVL"},
 		{"NVIDIA RTX PRO 6000 Blackwell Server Edition", false, "RTX-PRO-6000"},
+		// Some product names carry the form factor and memory size.
+		{"NVIDIA A100-SXM4-40GB", true, "A100-SXM"},
+		{"NVIDIA A100-SXM4-80GB", true, "A100-SXM"},
+		// A one-GPU SXM VM has no NVLink peer; the name still says SXM.
+		{"NVIDIA A100-SXM4-80GB", false, "A100-SXM"},
+		{"NVIDIA A100 80GB PCIe", false, "A100-PCIe"},
+		{"NVIDIA A100-PCIE-40GB", false, "A100-PCIe"},
 	} {
 		if got := normalizeSKU(tc.product, tc.nvlink); got != tc.want {
 			t.Errorf("normalizeSKU(%q) = %q, want %q", tc.product, got, tc.want)
