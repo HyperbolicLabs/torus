@@ -64,7 +64,8 @@ slow fabric can be told apart from a slow host (`--baseline=false` skips it).
 - RDMA NICs (link type, rate)
 - driver, CUDA, NCCL and nccl-tests versions; `NCCL_*` settings (address-bearing values redacted)
 - optional: CPU model and memory size (`--no-cpu`, `--no-memory` to omit)
-- labels you add, e.g. `--label provider=acme`
+- labels you add, e.g. `--label rack=a12` (`provider` and `region` are
+  reserved until submissions are authenticated, since they can't be verified)
 - nccl-tests results for all_reduce, all_gather, reduce_scatter, alltoall, sendrecv
 
 Serial numbers, UUIDs, MACs/GUIDs and hostnames **never leave the machine**.

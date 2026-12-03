@@ -11,7 +11,7 @@ and the JSON Schema is in [`api/openapi.yaml`](../api/openapi.yaml)
 {
   "apiVersion": "torus.hyperbolic.ai/v1alpha1",
   "kind": "NCCLResult",
-  "metadata":    { "clientVersion": "0.1.0", "startedAt": "...", "finishedAt": "...", "labels": { "provider": "acme" } },
+  "metadata":    { "clientVersion": "0.1.0", "startedAt": "...", "finishedAt": "...", "labels": { "rack": "a12" } },
   "hosts":       [ { "digest": "sha256:...", "components": [...], "gpus": [...], "nics": [...], "cpu": {...}, "memory": {...}, "topology": "..." } ],
   "fabric":      { "digest": "sha256:...", "nodes": 2, "discovery": "hostfile" },   // multi-node only
   "environment": { "kernel": "...", "os": "...", "driver": "580.178.04", "cuda": "13.0", "ncclVersion": "2.27.3", "ncclTestsSource": "pinned", ... },
@@ -100,7 +100,11 @@ deployments cannot be linked. A self-hosted server uses its own secrets.
 - optional: CPU model, socket/core/thread counts (`--no-cpu` to omit) and
   total memory (`--no-memory` to omit)
 - labels you add with `--label k=v`: at most 8, keys and values matching
-  `^[A-Za-z0-9._-]{1,63}$` (the server rejects others with 422)
+  `^[A-Za-z0-9._-]{1,63}$`, and no key containing `provider` or `region`
+  (ignoring case and `._-`): those claim where a run came from, which an
+  anonymous submission can't back, so they are reserved until submissions
+  are authenticated. The CLI checks before a run; the server rejects
+  others with 422 (`v1alpha1.ValidateLabels`)
 - the nccl-tests arguments and result tables
 
 ## What is never collected

@@ -1,7 +1,6 @@
 package public
 
 import (
-	"fmt"
 	"math"
 	"regexp"
 	"strings"
@@ -17,26 +16,7 @@ func validate(s *v1alpha1.Submission) error {
 	return s.Validate(v1alpha1.DefaultLimits)
 }
 
-var (
-	slugRE  = regexp.MustCompile(`^[A-Za-z0-9]+$`)
-	labelRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,63}$`)
-)
-
-const maxLabels = 8
-
-// validateLabels enforces label shape (HTTP 422). Labels are published
-// verbatim, so they are kept short and boring.
-func validateLabels(labels map[string]string) error {
-	if len(labels) > maxLabels {
-		return fmt.Errorf("at most %d labels are allowed", maxLabels)
-	}
-	for k, v := range labels {
-		if !labelRE.MatchString(k) || !labelRE.MatchString(v) {
-			return fmt.Errorf("label %q: keys and values must match %s", k, labelRE)
-		}
-	}
-	return nil
-}
+var slugRE = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 
 const redacted = "<redacted>"
 

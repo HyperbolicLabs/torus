@@ -555,8 +555,10 @@ components:
         labels:
           type: object
           description: |
-            Submitter-chosen tags (e.g. `provider=acme`). At most 8; keys and
-            values match `^[A-Za-z0-9._-]{1,63}$`. Invalid labels get a 422.
+            Submitter-chosen tags (e.g. `rack=a12`). At most 8; keys and
+            values match `^[A-Za-z0-9._-]{1,63}$`. Keys containing `provider`
+            or `region` (ignoring case and `._-`) are reserved until
+            submissions are authenticated. Invalid labels get a 422.
           maxProperties: 8
           propertyNames:
             pattern: "^[A-Za-z0-9._-]{1,63}$"

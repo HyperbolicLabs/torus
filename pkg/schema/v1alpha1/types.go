@@ -48,7 +48,7 @@ type Metadata struct {
 	ClientVersion string    `json:"clientVersion"`
 	StartedAt     time.Time `json:"startedAt"`
 	FinishedAt    time.Time `json:"finishedAt"`
-	// Labels are free-form, submitter-chosen tags (e.g. provider=foo).
+	// Labels are submitter-chosen tags (e.g. rack=a12); see ValidateLabels.
 	Labels map[string]string `json:"labels,omitempty"`
 }
 
