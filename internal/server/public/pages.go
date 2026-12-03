@@ -33,9 +33,10 @@ var funcs = template.FuncMap{
 }
 
 var (
-	indexTmpl  = parsePage("index.html")
-	resultTmpl = parsePage("result.html")
-	errorTmpl  = parsePage("error.html")
+	indexTmpl   = parsePage("index.html")
+	resultTmpl  = parsePage("result.html")
+	resultsTmpl = parsePage("results.html")
+	errorTmpl   = parsePage("error.html")
 )
 
 func parsePage(name string) *template.Template {
@@ -61,15 +62,80 @@ func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 		h.pageError(w, r, err)
 		return
 	}
-	list, err := h.st.List(r.Context(), store.ListFilter{SKU: sku, Limit: publicListLimit})
+	pg, err := h.st.List(r.Context(), store.ListFilter{SKU: sku, Limit: publicListLimit})
 	if err != nil {
 		h.pageError(w, r, err)
 		return
 	}
 	setPublicCaching(w)
 	h.render(w, r, indexTmpl, http.StatusOK, indexView{
-		Command: installCommand, SKUs: skus, Selected: sku, Results: list,
-		Total: countListed(skus, sku), SignupURL: h.cfg.SignupURL,
+		Command: installCommand, SKUs: skus, Selected: sku, Results: pg.Items,
+		Total: pg.Total, SignupURL: h.cfg.SignupURL,
+	})
+}
+
+// Choices offered by the /results filters. Any other value still works in
+// the query string.
+var (
+	nodeChoices = []int{1, 2, 4, 8, 16, 32}
+	memChoices  = []struct {
+		GiB   int
+		Label string
+	}{{256, "256 GiB"}, {512, "512 GiB"}, {1024, "1 TiB"}, {1536, "1.5 TiB"}, {2048, "2 TiB"}}
+)
+
+type resultsView struct {
+	Filter store.ListFilter
+	MemGiB int
+	SKUs   []store.SKUCount
+	CPUs   []string
+	Nodes  []int
+	Mem    []struct {
+		GiB   int
+		Label string
+	}
+	Results   []store.Summary
+	Total     int
+	SignupURL string
+	JSONPath  string
+}
+
+// Hidden is how many matching results the anonymous page leaves out.
+func (v resultsView) Hidden() int { return v.Total - len(v.Results) }
+
+// resultsPage is the full results table with filters.
+func (h *handler) resultsPage(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	q.Del("limit")
+	f, err := parseFilter(q)
+	if err != nil {
+		h.render(w, r, errorTmpl, http.StatusBadRequest, err.Error())
+		return
+	}
+	skus, err := h.st.SKUs(r.Context())
+	if err != nil {
+		h.pageError(w, r, err)
+		return
+	}
+	cpus, err := h.st.CPUs(r.Context())
+	if err != nil {
+		h.pageError(w, r, err)
+		return
+	}
+	pg, err := h.st.List(r.Context(), f)
+	if err != nil {
+		h.pageError(w, r, err)
+		return
+	}
+	json := "/v1/results"
+	if enc := q.Encode(); enc != "" {
+		json += "?" + enc
+	}
+	setPublicCaching(w)
+	h.render(w, r, resultsTmpl, http.StatusOK, resultsView{
+		Filter: f, MemGiB: int(f.MinMemoryBytes >> 30), SKUs: skus, CPUs: cpus,
+		Nodes: nodeChoices, Mem: memChoices, Results: pg.Items, Total: pg.Total,
+		SignupURL: h.cfg.SignupURL, JSONPath: json,
 	})
 }
 

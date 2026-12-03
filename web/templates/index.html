@@ -52,7 +52,7 @@
       <td>{{.SKU}}</td>
       <td>{{.GPUsPerNode}} × {{.Nodes}}</td>
       <td class="num mono">{{gbps .AllReducePeakBusBW}}</td>
-      <td>{{if .CPUModel}}{{.CPUModel}}{{if .CPUCores}}<span class="sub">{{.CPUCores}} cores{{if gt .CPUSockets 1}} · {{.CPUSockets}} sockets{{end}}</span>{{end}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
+      <td>{{if .CPUModel}}{{.CPUModel}}{{if .CPUCores}}<span class="meta">{{.CPUCores}} cores{{if gt .CPUSockets 1}} · {{.CPUSockets}} sockets{{end}}</span>{{end}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="num mono">{{with mem .MemoryBytes}}{{.}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="mono">{{.NCCLVersion}}</td>
       <td class="mono"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{date .ReceivedAt}}</time></td>
@@ -71,6 +71,7 @@
   {{else}}
   <p class="empty">No public results{{if .Selected}} for {{.Selected}}{{end}} yet. Run the command above to add the first.</p>
   {{end}}
+  <p class="all"><a href="/results{{if .Selected}}?sku={{.Selected}}{{end}}">All results, with filters →</a></p>
   <p class="api">JSON: <a href="/v1/results{{if .Selected}}?sku={{.Selected}}{{end}}">/v1/results</a> · <a href="/v1/skus">/v1/skus</a></p>
 </section>
 {{end}}

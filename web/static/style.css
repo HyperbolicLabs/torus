@@ -171,8 +171,12 @@ footer.site p { margin: .25rem 0; }
 .facts div { background: var(--bg); padding: .8rem 1rem; }
 .facts dt { font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .facts dd { margin: .3rem 0 0; font-size: 1.05rem; }
-.sub { display: block; color: var(--muted); font: 400 .78rem var(--mono); margin-top: .15rem; }
-td .sub { font-size: .72rem; }
+.meta { display: block; color: var(--muted); font: 400 .78rem var(--mono); margin-top: .15rem; }
+td .meta { font-size: .72rem; margin-top: 0; }
+table.full { font-size: .875rem; }
+table.full th, table.full td { padding-inline: .5rem; }
+table.full td { white-space: nowrap; }
+table.full td:first-child a { color: var(--fg); text-decoration-color: var(--accent-fg); text-underline-offset: 3px; }
 .withheld { color: var(--muted); font-style: italic; }
 
 /* charts */
@@ -206,6 +210,22 @@ td .sub { font-size: .72rem; }
 .data summary { cursor: pointer; color: var(--muted); font: 500 .8rem var(--mono); }
 .data table { margin-top: .75rem; }
 .data caption { text-align: left; color: var(--muted); font-size: .8rem; padding: .5rem .75rem; caption-side: top; }
+
+/* full results page */
+.results-page h1 { font-weight: 500; letter-spacing: -.02em; margin: 1rem 0 .25rem; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; margin: 1.5rem 0 1rem; padding: 1rem; border: 1px solid var(--line); background: var(--panel); }
+.filters label { display: flex; flex-direction: column; gap: .3rem; font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.filters select {
+  font: 400 .9rem var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  padding: .45rem .6rem; min-width: 9rem; text-transform: none; letter-spacing: 0;
+}
+.filters select:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 1px; }
+.filters .button { border: 0; cursor: pointer; }
+.filters .reset { color: var(--muted); font: 500 .75rem var(--mono); padding: .7rem .25rem; }
+.count { color: var(--muted); font: 500 .8rem var(--mono); margin: .5rem 0; }
+.all { margin: .75rem 0 0; }
+.all a { color: var(--accent-fg); text-decoration: none; font-weight: 500; }
+.all a:hover { text-decoration: underline; }
 
 @media (prefers-reduced-motion: no-preference) {
   .back { transition: border-color .2s ease; }

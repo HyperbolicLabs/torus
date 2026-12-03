@@ -13,9 +13,9 @@
   </div>
   <h1>{{.SKU}} <span class="dim">{{.GPUsPerNode}} GPU{{if ne .GPUsPerNode 1}}s{{end}} × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}}</span></h1>
   <dl class="facts">
-    <div><dt>GPU</dt><dd>{{or .Product .SKU}}<span class="sub">{{.GPUsPerNode}} per node × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}}</span></dd></div>
-    <div><dt>CPU</dt><dd>{{with .CPU}}{{or $.CPUModel "Unidentified CPU"}}<span class="sub">{{if .Sockets}}{{.Sockets}} socket{{if ne .Sockets 1}}s{{end}} · {{end}}{{if .Cores}}{{.Cores}} cores · {{end}}{{.Threads}} threads{{with .NUMANodes}} · {{.}} NUMA node{{if ne . 1}}s{{end}}{{end}}</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
-    <div><dt>Memory</dt><dd>{{with mem .MemoryBytes}}{{.}}<span class="sub">usable, per node</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
+    <div><dt>GPU</dt><dd>{{or .Product .SKU}}<span class="meta">{{.GPUsPerNode}} per node × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}}</span></dd></div>
+    <div><dt>CPU</dt><dd>{{with .CPU}}{{or $.CPUModel "Unidentified CPU"}}<span class="meta">{{if .Sockets}}{{.Sockets}} socket{{if ne .Sockets 1}}s{{end}} · {{end}}{{if .Cores}}{{.Cores}} cores · {{end}}{{.Threads}} threads{{with .NUMANodes}} · {{.}} NUMA node{{if ne . 1}}s{{end}}{{end}}</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
+    <div><dt>Memory</dt><dd>{{with mem .MemoryBytes}}{{.}}<span class="meta">usable, per node</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
   </dl>
   {{if not .Listed}}
   <p class="notice" role="status">Unlisted: this result did not pass the automatic checks, so it isn't on the public list. Anyone with this link can see it.</p>

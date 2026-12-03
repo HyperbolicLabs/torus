@@ -113,17 +113,37 @@ func (p *Postgres) notFoundOrGone(ctx context.Context, id string) error {
 	return ErrNotFound
 }
 
-func (p *Postgres) List(ctx context.Context, f ListFilter) ([]Summary, error) {
-	rows, err := p.pool.Query(ctx, `SELECT `+summaryCols+` FROM submissions s
-		WHERE s.status = 'listed' AND ($1 = '' OR s.sku = $1)
-		ORDER BY s.received_at DESC, s.id LIMIT $2`, f.SKU, f.Limit)
+func (p *Postgres) List(ctx context.Context, f ListFilter) (Page, error) {
+	order := `s.received_at DESC, s.id`
+	if f.Sort == SortBusBW {
+		order = `s.all_reduce_peak_busbw DESC NULLS LAST, ` + order
+	}
+	rows, err := p.pool.Query(ctx, `SELECT `+summaryCols+`, count(*) OVER () FROM submissions s
+		WHERE s.status = 'listed'
+			AND ($1 = '' OR s.sku = $1)
+			AND ($2 = 0 OR s.nodes = $2)
+			AND ($3 = '' OR s.cpu_model = $3)
+			AND ($4 = 0 OR s.memory_bytes >= $4)
+		ORDER BY `+order+` LIMIT $5`, f.SKU, f.Nodes, f.CPU, f.MinMemoryBytes, f.Limit)
+	if err != nil {
+		return Page{}, err
+	}
+	var pg Page
+	pg.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
+		var s Summary
+		return s, row.Scan(append(summaryDest(&s), &pg.Total)...)
+	})
+	return pg, err
+}
+
+func (p *Postgres) CPUs(ctx context.Context) ([]string, error) {
+	rows, err := p.pool.Query(ctx, `SELECT cpu_model FROM submissions
+		WHERE status = 'listed' AND cpu_model <> ''
+		GROUP BY cpu_model ORDER BY count(*) DESC, cpu_model`)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
-		var s Summary
-		return s, row.Scan(summaryDest(&s)...)
-	})
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func (p *Postgres) SKUs(ctx context.Context) ([]SKUCount, error) {

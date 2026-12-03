@@ -18,7 +18,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -86,6 +85,7 @@ func New(st store.Public, cfg Config) http.Handler {
 	mux.Handle("GET /v1/skus", cors(h.listSKUs))
 	mux.HandleFunc("GET /install.sh", h.installScript)
 	mux.HandleFunc("GET /r/{id}", h.resultPage)
+	mux.HandleFunc("GET /results", h.resultsPage)
 	mux.HandleFunc("GET /{$}", h.indexPage)
 	mux.Handle("GET /static/", staticHandler(web.Static))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
@@ -241,20 +241,17 @@ func (h *handler) deleteSubmission(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
-	limit := publicListLimit
-	if v := r.URL.Query().Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			httpx.WriteError(w, http.StatusBadRequest, "limit must be a positive integer")
-			return
-		}
-		limit = min(n, publicListLimit)
+	f, err := parseFilter(r.URL.Query())
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+		return
 	}
-	list, err := h.st.List(r.Context(), store.ListFilter{SKU: r.URL.Query().Get("sku"), Limit: limit})
+	pg, err := h.st.List(r.Context(), f)
 	if err != nil {
 		h.serverError(w, r, err)
 		return
 	}
+	list := pg.Items
 	items := make([]ResultCard, 0, len(list))
 	for _, s := range list {
 		items = append(items, ResultCard{
@@ -273,13 +270,8 @@ func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
 			URL:                h.resultURL(r, s.ID),
 		})
 	}
-	total, err := h.listedTotal(r.Context(), r.URL.Query().Get("sku"))
-	if err != nil {
-		h.serverError(w, r, err)
-		return
-	}
 	setPublicCaching(w)
-	httpx.WriteJSON(w, http.StatusOK, resultList{Items: items, Total: total})
+	httpx.WriteJSON(w, http.StatusOK, resultList{Items: items, Total: pg.Total})
 }
 
 // resultList is a page of listed results. Total counts every listed result
@@ -287,25 +279,6 @@ func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
 type resultList struct {
 	Items []ResultCard `json:"items"`
 	Total int          `json:"total"`
-}
-
-// listedTotal counts listed results, for one SKU or all of them.
-func (h *handler) listedTotal(ctx context.Context, sku string) (int, error) {
-	skus, err := h.st.SKUs(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return countListed(skus, sku), nil
-}
-
-func countListed(skus []store.SKUCount, sku string) int {
-	var n int
-	for _, c := range skus {
-		if sku == "" || c.SKU == sku {
-			n += c.Count
-		}
-	}
-	return n
 }
 
 // fetchResult loads a result and decodes its stored document.
