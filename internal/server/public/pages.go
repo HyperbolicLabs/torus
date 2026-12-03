@@ -16,10 +16,7 @@ import (
 	"github.com/HyperbolicLabs/torus/web"
 )
 
-const (
-	// installCommand is shown with a mode flag: --ui or --submit.
-	installCommand = "curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench"
-)
+const ()
 
 var funcs = template.FuncMap{
 	"gbps": func(v float64) string {
@@ -72,7 +69,7 @@ func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	}
 	setPublicCaching(w)
 	h.render(w, r, indexTmpl, http.StatusOK, indexView{
-		Command: installCommand, SKUs: skus, Selected: sku, Results: pg.Items,
+		Command: "curl -fsSL " + h.site + "/install.sh | sh -s -- bench", SKUs: skus, Selected: sku, Results: pg.Items,
 		Total: pg.Total, SignupURL: h.cfg.SignupURL,
 	})
 }
