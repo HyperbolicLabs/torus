@@ -1,0 +1,4 @@
+# Code owners for torus. Last matching pattern wins.
+# https://docs.github.com/en/repositories/managing-your-repositories-settings-and-customization/customizing-your-repository/about-code-owners
+
+* @HyperbolicLabs/torus-maintainers

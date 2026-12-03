@@ -1,0 +1,728 @@
+openapi: 3.1.0
+info:
+  title: torus results API
+  version: 1.0.0
+  summary: Submit and browse open GPU interconnect benchmark results.
+  description: |
+    The public API of the torus results service. The `torus` CLI posts a
+    `Submission` (wire format `torus.hyperbolic.ai/v1alpha1`, defined in
+    `pkg/schema/v1alpha1`); anyone can read published results.
+
+    Reads return a server-computed `ResultCard`, not the submitted document;
+    `GET /v1/results/{id}/raw` returns the submission itself, redacted and
+    with every identity digest re-keyed to a public ID.
+
+    **Compatibility.** Responses may gain fields and enums may gain values;
+    clients must ignore unknown fields and tolerate unknown enum values.
+
+    **CORS and caching.** `GET` endpoints send `Access-Control-Allow-Origin: *`;
+    other methods are not CORS-enabled. `GET` responses are cacheable at the
+    edge for up to 60 seconds with `stale-while-revalidate`.
+
+    All bandwidths are in GB/s (10^9 bytes per second), as nccl-tests reports
+    them. See docs/schema.md for the submission format and identity digests.
+    Operator endpoints are described separately in `admin.openapi.yaml` and
+    are never served publicly.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+  contact:
+    url: https://github.com/HyperbolicLabs/torus
+servers:
+  - url: https://torus.hyperbolic.ai
+    description: Hosted by Hyperbolic
+  - url: https://torus.staging.hyperbolic.ai
+    description: Staging
+tags:
+  - name: submissions
+    description: Posting and deleting benchmark results.
+  - name: results
+    description: Reading published results. No authentication.
+  - name: service
+    description: The install script and health probes.
+paths:
+  /v1/submissions:
+    post:
+      tags: [submissions]
+      operationId: createSubmission
+      summary: Submit a benchmark result
+      description: |
+        Accepts one submission. The request body may be at most 4 MiB.
+
+        Authentication is optional. Anonymous submissions are accepted but rate
+        limited. A bearer token is reserved for the future registered tier and
+        is ignored until then.
+
+        Every submission gets a URL immediately. `status` says whether it is
+        on the public list (`listed`) or held back pending checks
+        (`quarantined`, reachable only by its URL). The response's
+        `manageToken` is the only way to delete the submission later; it is
+        returned once and never shown again.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Submission"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          description: The request body is larger than 4 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The submission is well-formed but invalid, for example its labels break the label rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/submissions/{id}:
+    delete:
+      tags: [submissions]
+      operationId: deleteSubmission
+      summary: Delete your submission
+      description: |
+        Deletes a submission and its result. Requires the `manageToken`
+        returned when it was created. Afterwards its result endpoints return
+        410.
+      security:
+        - manageToken: []
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          description: The manage token is missing or does not match this submission.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/results:
+    get:
+      tags: [results]
+      operationId: listResults
+      security: []
+      summary: List published results
+      description: Lists listed (not quarantined) results, newest first.
+      parameters:
+        - name: sku
+          in: query
+          description: Only results for this normalized GPU SKU, e.g. `H200-SXM`.
+          schema:
+            type: string
+            example: H200-SXM
+        - name: limit
+          in: query
+          description: Maximum number of items to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/results/{id}:
+    get:
+      tags: [results]
+      operationId: getResult
+      security: []
+      summary: Get one result
+      description: |
+        Returns a result's card, including quarantined results (anyone holding
+        the ID can read them).
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultCard"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          $ref: "#/components/responses/Gone"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/results/{id}/raw:
+    get:
+      tags: [results]
+      operationId: getResultRaw
+      security: []
+      summary: Get a result's submission document
+      description: |
+        Returns the submitted document as published: every identity digest
+        is replaced by its public ID (see docs/schema.md), and fields the
+        service does not publish are removed.
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "410":
+          $ref: "#/components/responses/Gone"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/skus:
+    get:
+      tags: [results]
+      operationId: listSKUs
+      security: []
+      summary: List GPU SKUs that have listed results
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SKUList"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /install.sh:
+    get:
+      tags: [service]
+      operationId: getInstallScript
+      security: []
+      summary: The CLI install script
+      description: |
+        Downloads the latest release for the host's architecture, verifies its
+        SHA-256 checksum (and cosign signature when cosign is installed), and
+        then runs `torus` with any arguments passed to it:
+        `curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench`.
+      responses:
+        "200":
+          description: The script.
+          content:
+            text/x-shellscript:
+              schema:
+                type: string
+  /healthz:
+    get:
+      tags: [service]
+      operationId: healthz
+      security: []
+      summary: Liveness probe
+      responses:
+        "200":
+          description: The process is up.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+  /readyz:
+    get:
+      tags: [service]
+      operationId: readyz
+      security: []
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Ready to serve traffic.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
+        "503":
+          description: Not ready (for example, the database is unreachable).
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Reserved for the registered tier (`torus login`). Optional; not yet issued.
+    manageToken:
+      type: http
+      scheme: bearer
+      description: The `tmt_...` token returned once by `POST /v1/submissions`. Authorizes deleting that submission only.
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: The request is malformed or the submission failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: No result or submission with this ID.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Gone:
+      description: The result was deleted.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: Rate limited. Retry after the number of seconds in `Retry-After`.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: A human-readable message.
+    Status:
+      type: string
+      enum: [listed, quarantined]
+      description: |
+        `listed`: on the public list. `quarantined`: reachable only by its
+        URL, held back pending automated or manual checks. More values may be
+        added; treat unknown values as not listed.
+    SubmissionCreated:
+      type: object
+      required: [id, url, status, manageToken]
+      properties:
+        id:
+          type: string
+        url:
+          type: string
+          format: uri
+          description: The result's page. Unlisted while quarantined.
+        status:
+          $ref: "#/components/schemas/Status"
+        manageToken:
+          type: string
+          pattern: "^tmt_"
+          description: Secret that authorizes `DELETE /v1/submissions/{id}`. Returned only once; store it if you may want to delete the result.
+    ResultList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResultCard"
+    ResultCard:
+      type: object
+      description: A server-computed summary of one result. Summary numbers are recomputed from the submitted rows.
+      required:
+        - id
+        - submittedAt
+        - status
+        - sku
+        - gpusPerNode
+        - nodes
+        - ncclVersion
+        - driver
+        - allReducePeakBusBwGBps
+        - url
+      properties:
+        id:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/Status"
+        sku:
+          type: string
+          example: H200-SXM
+        gpusPerNode:
+          type: integer
+          minimum: 1
+        nodes:
+          type: integer
+          minimum: 1
+        ncclVersion:
+          type: string
+          example: 2.27.3
+        driver:
+          type: string
+          example: 580.178.04
+        cpuModel:
+          type: string
+          description: Omitted when the submitter withheld it (`--no-cpu`).
+        memoryBytes:
+          type: integer
+          format: int64
+          description: Host memory size. Omitted when the submitter withheld it (`--no-memory`).
+        allReducePeakBusBwGBps:
+          type: number
+          description: Peak all_reduce bus bandwidth of the run spanning all nodes.
+        url:
+          type: string
+          format: uri
+    SKUList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [sku, count]
+            properties:
+              sku:
+                type: string
+                example: H200-SXM
+              count:
+                type: integer
+                minimum: 0
+                description: Number of listed results for this SKU.
+
+    # Wire format torus.hyperbolic.ai/v1alpha1. Mirrors pkg/schema/v1alpha1;
+    # keep the two in sync. Fields without `omitempty` in Go are required.
+    Digest:
+      type: string
+      pattern: "^(sha256:[0-9a-f]{64}|[a-z]+_[a-z2-7]+)$"
+      description: |
+        In a submission, a domain-separated SHA-256 digest (`sha256:<hex>`).
+        The server re-keys every digest before publishing, so in
+        `GET /v1/results/{id}/raw` the same field holds a public ID
+        (`<kind>_<base32>`) instead.
+      example: sha256:93a7e2b7c08a83d199891c7bff0c2669871783c6b9346a2c292cee0492a29bea
+    Submission:
+      type: object
+      required: [apiVersion, kind, metadata, hosts, environment, runs]
+      properties:
+        apiVersion:
+          type: string
+          const: torus.hyperbolic.ai/v1alpha1
+        kind:
+          type: string
+          const: NCCLResult
+        metadata:
+          $ref: "#/components/schemas/Metadata"
+        hosts:
+          type: array
+          minItems: 1
+          description: Every host the submission covers; single-node runs have one.
+          items:
+            $ref: "#/components/schemas/Host"
+        fabric:
+          $ref: "#/components/schemas/Fabric"
+        environment:
+          $ref: "#/components/schemas/Environment"
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/NCCLRun"
+    Metadata:
+      type: object
+      required: [clientVersion, startedAt, finishedAt]
+      properties:
+        clientVersion:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        labels:
+          type: object
+          description: |
+            Submitter-chosen tags (e.g. `provider=acme`). At most 8; keys and
+            values match `^[A-Za-z0-9._-]{1,63}$`. Invalid labels get a 422.
+          maxProperties: 8
+          propertyNames:
+            pattern: "^[A-Za-z0-9._-]{1,63}$"
+          additionalProperties:
+            type: string
+            pattern: "^[A-Za-z0-9._-]{1,63}$"
+    Fabric:
+      type: object
+      description: Set for multi-node runs only.
+      required: [digest, nodes, discovery]
+      properties:
+        digest:
+          allOf:
+            - $ref: "#/components/schemas/Digest"
+          description: Derived from the sorted host digests.
+        nodes:
+          type: integer
+          minimum: 2
+        discovery:
+          type: string
+          description: How the host list was chosen.
+          enum: [flag, hostfile, slurm, mpi-hostfile]
+    Host:
+      type: object
+      required: [digest, components, gpus]
+      properties:
+        digest:
+          allOf:
+            - $ref: "#/components/schemas/Digest"
+          description: Derived from the sorted digests of the host's components.
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/Component"
+        gpus:
+          type: array
+          items:
+            $ref: "#/components/schemas/GPU"
+        cpu:
+          $ref: "#/components/schemas/CPU"
+        memory:
+          $ref: "#/components/schemas/Memory"
+        nics:
+          type: array
+          items:
+            $ref: "#/components/schemas/NIC"
+        topology:
+          type: string
+          description: Output of `nvidia-smi topo -m`, ANSI escapes stripped.
+    Component:
+      type: object
+      description: A hardware part that contributes to the host digest.
+      required: [kind, digest]
+      properties:
+        kind:
+          type: string
+          description: Component kind, e.g. `gpu`, `nic` or `board`.
+          example: gpu
+        digest:
+          $ref: "#/components/schemas/Digest"
+    GPU:
+      type: object
+      required: [index, product, sku, memoryMiB, pciBusId, digest]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        product:
+          type: string
+          example: NVIDIA H200
+        sku:
+          type: string
+          description: Normalized SKU.
+          example: H200-SXM
+        architecture:
+          type: string
+          example: Hopper
+        memoryMiB:
+          type: integer
+          format: int64
+        pciBusId:
+          type: string
+          example: "00000000:18:00.0"
+        powerLimitW:
+          type: number
+        digest:
+          type: string
+          pattern: "^(sha256:[0-9a-f]{64}|[a-z]+_[a-z2-7]+)?$"
+          description: Digest of the GPU UUID (a public ID once published); empty if the GPU reports none.
+    CPU:
+      type: object
+      description: Omitted with `--no-cpu`.
+      required: [model, sockets, cores, threads]
+      properties:
+        model:
+          type: string
+        sockets:
+          type: integer
+        cores:
+          type: integer
+        threads:
+          type: integer
+    Memory:
+      type: object
+      description: Omitted with `--no-memory`.
+      required: [totalBytes]
+      properties:
+        totalBytes:
+          type: integer
+          format: int64
+    NIC:
+      type: object
+      description: An RDMA-capable network interface.
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: mlx5_0
+        linkType:
+          type: string
+          example: InfiniBand
+          description: "`InfiniBand` or `Ethernet` (RoCE)."
+        rateGbps:
+          type: integer
+        digest:
+          $ref: "#/components/schemas/Digest"
+    Environment:
+      type: object
+      description: |
+        The launching host's software. A multi-node submission whose hosts
+        differ in driver or NCCL version fails validation.
+      required: [kernel, os, driver, cuda, container]
+      properties:
+        kernel:
+          type: string
+        os:
+          type: string
+        driver:
+          type: string
+        cuda:
+          type: string
+        ncclVersion:
+          type: string
+        ncclTestsVersion:
+          type: string
+          description: The version the nccl-tests binary reports about itself.
+        ncclTestsSource:
+          type: string
+          enum: [pinned, path, custom]
+          description: Only `pinned` builds count toward headline per-SKU numbers.
+        virtualized:
+          type: string
+          description: Output of `systemd-detect-virt`, e.g. `kvm`.
+        container:
+          type: boolean
+        ncclVariables:
+          type: object
+          description: "`NCCL_*` environment variables; address-bearing values are `<redacted>`."
+          additionalProperties:
+            type: string
+    NCCLRun:
+      type: object
+      description: One invocation of an nccl-tests binary.
+      required:
+        - op
+        - scope
+        - args
+        - ranks
+        - nodes
+        - rows
+        - avgBusBwGBps
+        - peakBusBwGBps
+        - wrongTotal
+        - durationSec
+      properties:
+        op:
+          type: string
+          example: all_reduce
+          description: all_reduce, all_gather, reduce_scatter, alltoall, sendrecv, ...
+        scope:
+          type: string
+          enum: [host, fabric]
+          description: "`host`: intra-node (NVLink/NVSwitch). `fabric`: inter-node (IB/RoCE plus NVLink)."
+        hostDigest:
+          allOf:
+            - $ref: "#/components/schemas/Digest"
+          description: Set on per-host baseline runs inside a multi-node submission.
+        args:
+          type: array
+          items:
+            type: string
+        ranks:
+          type: integer
+          minimum: 1
+        nodes:
+          type: integer
+          minimum: 1
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/NCCLRow"
+        avgBusBwGBps:
+          type: number
+          description: As reported by the client. The server recomputes it from `rows`.
+        peakBusBwGBps:
+          type: number
+          description: As reported by the client. The server recomputes it from `rows`.
+        wrongTotal:
+          type: integer
+          format: int64
+        durationSec:
+          type: number
+        ncclVersion:
+          type: string
+        ncclTestsVersion:
+          type: string
+    NCCLRow:
+      type: object
+      description: One line of the nccl-tests results table.
+      required: [sizeBytes, count, type, redop, root, outOfPlace, inPlace]
+      properties:
+        sizeBytes:
+          type: integer
+          format: int64
+        count:
+          type: integer
+          format: int64
+        type:
+          type: string
+          example: float
+        redop:
+          type: string
+          example: sum
+        root:
+          type: integer
+        outOfPlace:
+          $ref: "#/components/schemas/NCCLStat"
+        inPlace:
+          $ref: "#/components/schemas/NCCLStat"
+    NCCLStat:
+      type: object
+      required: [timeUs, algBwGBps, busBwGBps, wrong]
+      properties:
+        timeUs:
+          type: number
+        algBwGBps:
+          type: number
+        busBwGBps:
+          type: number
+        wrong:
+          type: integer
+          format: int64
+          minimum: -1
+          description: Number of wrong elements; -1 when nccl-tests prints N/A.

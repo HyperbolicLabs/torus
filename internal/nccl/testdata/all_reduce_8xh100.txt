@@ -1,0 +1,16 @@
+# nccl-tests version 2.21.1 (afd59ab) nccl-headers=23203 nccl-library=23203
+# nThread 1 nGpus 8 minBytes 8 maxBytes 8589934592 step: 2(factor) warmup iters: 5 iters: 20 agg iters: 1 validation: 1 graph: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid  12345 on     node01 device  0 [0x18] NVIDIA H100 80GB HBM3
+NCCL version 2.21.5+cuda12.4
+#
+#                                                              out-of-place                       in-place          
+#       size         count      type   redop    root     time   algbw   busbw #wrong     time   algbw   busbw #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)            (us)  (GB/s)  (GB/s)       
+           8             2     float     sum      -1    37.37    0.00    0.00      0    36.52    0.00    0.00      0
+     1048576        262144     float     sum      -1    45.10   23.25   40.69      0    44.31   23.66   41.41      0
+  8589934592    2147483648     float     sum      -1    37420  229.55  401.72      0    37388  229.75  402.06    N/A
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 147.98 
+#

@@ -1,0 +1,23 @@
+version: 2
+project_name: torus
+builds:
+  - main: ./cmd/torus
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+    binary: torus
+archives:
+  - formats: [binary]
+    name_template: "torus_{{ .Os }}_{{ .Arch }}"
+checksum:
+  name_template: checksums.txt
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
+    artifacts: checksum
+release:
+  extra_files:
+    - glob: ./install.sh

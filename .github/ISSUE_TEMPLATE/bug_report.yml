@@ -1,0 +1,31 @@
+name: Bug report
+description: The CLI, install script or results site did something wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: For benchmark problems, re-run with `-v`. Remove any hostnames or IPs you don't want public.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: torus version
+      description: Output of `torus version`.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: GPU SKU and count, number of nodes, OS, driver and NCCL version, VM or container. `torus inventory` prints most of this.
+    validations:
+      required: true

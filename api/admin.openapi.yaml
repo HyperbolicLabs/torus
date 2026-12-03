@@ -1,0 +1,187 @@
+openapi: 3.1.0
+info:
+  title: torus admin API
+  version: 0.0.0
+  x-stability: unstable
+  summary: Moderation endpoints for operators of a torus server.
+  description: |
+    **Unstable; may change without notice.** These endpoints are served only
+    on the server's loopback admin listener and are never exposed publicly.
+    Operators reach them through `kubectl port-forward` or similar. Every
+    request must name the operator in `X-Torus-Operator`; the value is
+    recorded in the audit log with the action and reason.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: http://127.0.0.1:8081
+    description: Loopback admin listener (default port; configurable)
+security: []
+tags:
+  - name: moderation
+    description: Listing, re-classifying and deleting submissions.
+paths:
+  /admin/v1/submissions:
+    get:
+      tags: [moderation]
+      operationId: adminListSubmissions
+      summary: List submissions
+      parameters:
+        - $ref: "#/components/parameters/Operator"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/AdminStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: OK, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminSubmission"
+        "400":
+          $ref: "#/components/responses/Error"
+  /admin/v1/submissions/{id}:
+    get:
+      tags: [moderation]
+      operationId: adminGetSubmission
+      summary: Get a submission, including its quarantine reasons
+      parameters:
+        - $ref: "#/components/parameters/Operator"
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSubmission"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [moderation]
+      operationId: adminDeleteSubmission
+      summary: Delete a submission
+      parameters:
+        - $ref: "#/components/parameters/Operator"
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reason"
+      responses:
+        "204":
+          description: Deleted. Public result endpoints now return 410.
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /admin/v1/submissions/{id}/status:
+    post:
+      tags: [moderation]
+      operationId: adminSetStatus
+      summary: Change a submission's status
+      parameters:
+        - $ref: "#/components/parameters/Operator"
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status:
+                  $ref: "#/components/schemas/AdminStatus"
+                reason:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSubmission"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    Operator:
+      name: X-Torus-Operator
+      in: header
+      required: true
+      description: Who is acting, for the audit log (e.g. an email or username).
+      schema:
+        type: string
+        minLength: 1
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    Error:
+      description: Bad request (including a missing `X-Torus-Operator`) or not found.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: string
+  schemas:
+    AdminStatus:
+      type: string
+      enum: [listed, hidden, quarantined]
+      description: "`hidden`: reachable by URL but kept off the public list by an operator."
+    Reason:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    AdminSubmission:
+      type: object
+      required: [id, submittedAt, status]
+      properties:
+        id:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/AdminStatus"
+        reasons:
+          type: array
+          description: Why the submission was quarantined or hidden, newest first.
+          items:
+            type: string
+        card:
+          $ref: "openapi.yaml#/components/schemas/ResultCard"
+        submission:
+          description: The submission as stored, before re-keying.
+          $ref: "openapi.yaml#/components/schemas/Submission"

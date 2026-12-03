@@ -1,0 +1,29 @@
+{
+  // Org policy (config:best-practices, the weekly Monday schedule, PR caps,
+  // the `chore:` commit prefix, github-actions grouping and automerge) lives
+  // in the shared preset github>HyperbolicLabs/.github, like forge. Keep only
+  // repo-specific rules here. The preset discovers the gomod,
+  // github-actions and dockerfile managers on its own.
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["github>HyperbolicLabs/.github"],
+  postUpdateOptions: ["gomodTidy"],
+  packageRules: [
+    {
+      description: "Let Go module releases settle a week before bumping.",
+      matchManagers: ["gomod"],
+      minimumReleaseAge: "7 days",
+    },
+    {
+      description: "Patch bumps skip the wait.",
+      matchManagers: ["gomod"],
+      matchUpdateTypes: ["patch"],
+      minimumReleaseAge: "0 days",
+    },
+    {
+      description: "Bundle Go minor and patch bumps into one weekly PR; majors stay separate.",
+      matchManagers: ["gomod"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "go-minor-patch",
+    },
+  ],
+}

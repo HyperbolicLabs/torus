@@ -1,0 +1,51 @@
+name: Benchmark discrepancy
+description: A published result looks wrong, or a plausibility check rejected a real result.
+labels: [benchmark-discrepancy]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for results that look implausible (too fast or too slow),
+        a wrong SKU, or a real result that the plausibility checks rejected.
+  - type: input
+    id: result
+    attributes:
+      label: Result ID or URL
+      description: The result's ID or its URL on torus.hyperbolic.ai.
+    validations:
+      required: true
+  - type: input
+    id: sku
+    attributes:
+      label: GPU SKU
+      description: As shown on the result, e.g. H200-SXM, B200-SXM, RTX-PRO-6000.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected and why (datasheet, other results, your own runs). Include the collective and node count.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed
+      description: What the result shows instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Did you submit this result?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Fabric, NCCL_* settings, VM or bare metal, or a link to your own result for comparison.
