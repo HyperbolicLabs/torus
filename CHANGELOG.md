@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/HyperbolicLabs/torus/compare/v0.4.0...v0.4.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **schema:** reserve provider and region labels until submissions are authenticated ([#40](https://github.com/HyperbolicLabs/torus/issues/40)) ([5325a0f](https://github.com/HyperbolicLabs/torus/commit/5325a0fb588b8b811425777bea61e37ddbc839c6))
+* **web:** put the install command's flag on the line's baseline, at its size ([#42](https://github.com/HyperbolicLabs/torus/issues/42)) ([cf16cd3](https://github.com/HyperbolicLabs/torus/commit/cf16cd36894a2c2ce75e50e02546ab4e96a235d5))
+
 ## [0.4.0](https://github.com/HyperbolicLabs/torus/compare/v0.3.1...v0.4.0) (2026-12-03)
 
 
