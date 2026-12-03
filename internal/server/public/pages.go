@@ -16,8 +16,6 @@ import (
 	"github.com/HyperbolicLabs/torus/web"
 )
 
-const ()
-
 var funcs = template.FuncMap{
 	"gbps": func(v float64) string {
 		if v <= 0 {

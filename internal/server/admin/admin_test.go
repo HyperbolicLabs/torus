@@ -52,7 +52,9 @@ func TestAdmin(t *testing.T) {
 	}
 	rec := do(h, "GET", "/admin/v1/submissions?status=listed", "", op...)
 	var list struct{ Items []Submission }
-	json.Unmarshal(rec.Body.Bytes(), &list)
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
 	if len(list.Items) != 1 || len(list.Items[0].CheckFailures) != 1 {
 		t.Fatalf("list: %s", rec.Body)
 	}

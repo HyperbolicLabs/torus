@@ -25,6 +25,7 @@ func ValidStatus(s string) bool {
 	return s == StatusListed || s == StatusQuarantined || s == StatusHidden
 }
 
+// Errors returned by stores.
 var (
 	ErrNotFound  = errors.New("store: not found")
 	ErrGone      = errors.New("store: deleted")
