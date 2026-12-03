@@ -1,11 +1,12 @@
 name: PR Title
 
 # Squash merges make the PR title the commit subject, and release-please
-# reads those subjects to pick the next version. pull_request_target, so
-# fork PRs get a token; neither job checks out or runs code from the PR.
+# reads those subjects to pick the next version. Both jobs only read the
+# PR's title and body, so plain pull_request (a read-only token, fork PRs
+# included) is enough; neither checks out or runs code from the PR.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
