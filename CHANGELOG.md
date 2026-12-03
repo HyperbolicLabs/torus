@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/HyperbolicLabs/torus/compare/v0.1.1...v0.1.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **cli:** publish hint names the endpoint the run used ([#14](https://github.com/HyperbolicLabs/torus/issues/14)) ([a931085](https://github.com/HyperbolicLabs/torus/commit/a931085bd9cdaaaa7fe3052b0cec121c52a62873))
+
 ## [0.1.1](https://github.com/HyperbolicLabs/torus/compare/v0.1.0...v0.1.1) (2026-12-03)
 
 
