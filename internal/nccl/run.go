@@ -33,7 +33,33 @@ type Config struct {
 	MinBytes string
 	MaxBytes string
 	Iters    int
-	Stdout   io.Writer // optional tee of raw output
+	// Warmup is nccl-tests' -w: untimed iterations before each message
+	// size is timed. Zero picks a default for the run's size; see warmup.
+	Warmup int
+	Stdout io.Writer // optional tee of raw output
+}
+
+// Warm-up defaults. nccl-tests' own is one iteration per size, which
+// leaves the first timed iterations paying for what the first use of a
+// size costs: NCCL connects peers lazily, per algorithm and protocol, and
+// across hosts that means network connections set up on demand. More
+// iterations let every rank finish that before timing starts. The cost is
+// small next to the timed iterations (Iters, 20 by default).
+const (
+	warmupOneHost    = 5
+	warmupAcrossHost = 10
+)
+
+// warmup is the -w a run uses.
+func (c Config) warmup() int {
+	switch {
+	case c.Warmup > 0:
+		return c.Warmup
+	case len(c.Hosts) > 1:
+		return warmupAcrossHost
+	default:
+		return warmupOneHost
+	}
 }
 
 // Source records where the nccl-tests binaries came from. Results from the
@@ -119,7 +145,8 @@ func (c Config) testArgs() []string {
 	if len(c.Hosts) > 1 {
 		perProc = 1
 	}
-	return []string{"-b", c.MinBytes, "-e", c.MaxBytes, "-f", "2", "-g", fmt.Sprint(perProc), "-n", fmt.Sprint(c.Iters), "-c", "1"}
+	return []string{"-b", c.MinBytes, "-e", c.MaxBytes, "-f", "2", "-g", fmt.Sprint(perProc),
+		"-w", fmt.Sprint(c.warmup()), "-n", fmt.Sprint(c.Iters), "-c", "1"}
 }
 
 // command is how op is launched, which follows from the build:

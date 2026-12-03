@@ -122,6 +122,7 @@ func benchNCCL(ctx context.Context, args []string) error {
 		minBytes   = fs.String("min-bytes", "8", "smallest message size")
 		maxBytes   = fs.String("max-bytes", "8G", "largest message size")
 		iters      = fs.Int("iters", 20, "iterations per message size")
+		warmup     = fs.Int("warmup", 0, "untimed iterations before each message size (default 5 on one host, 10 across hosts)")
 		testsDir   = fs.String("nccl-tests-dir", "", "use prebuilt nccl-tests binaries from this directory")
 		noCPU      = fs.Bool("no-cpu", false, "omit CPU model from the submission")
 		noMem      = fs.Bool("no-memory", false, "omit memory size from the submission")
@@ -163,6 +164,7 @@ func benchNCCL(ctx context.Context, args []string) error {
 		MinBytes:  *minBytes,
 		MaxBytes:  *maxBytes,
 		Iters:     *iters,
+		Warmup:    *warmup,
 		TestsDir:  *testsDir,
 		CacheDir:  filepath.Join(cache, "torus"),
 		Collect:   collect.Options{IncludeCPU: !*noCPU, IncludeMemory: !*noMem},
