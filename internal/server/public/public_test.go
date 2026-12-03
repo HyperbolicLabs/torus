@@ -328,17 +328,19 @@ func TestNoAdminSurface(t *testing.T) {
 
 func TestNCCLVariableAllowed(t *testing.T) {
 	for name, want := range map[string]bool{
-		"NCCL_ALGO":            true,
-		"NCCL_IB_HCA":          true,
-		"NCCL_IB_GID_INDEX":    true,
-		"NCCL_NET_GDR_LEVEL":   true,
-		"NCCL_P2P_LEVEL":       true,
-		"NCCL_SOCKET_IFNAME":   false,
-		"NCCL_IB_ADDR_FAMILY":  false,
-		"NCCL_COMM_ID":         false,
-		"NCCL_HOSTID":          false,
-		"NCCL_IB_HOST_ADDRESS": false,
-		"FOO":                  false,
+		"NCCL_ALGO":                   true,
+		"NCCL_IB_HCA":                 true,
+		"NCCL_IB_GID_INDEX":           true,
+		"NCCL_NET_GDR_LEVEL":          true,
+		"NCCL_P2P_LEVEL":              true,
+		"NCCL_NCHANNELS_PER_NET_PEER": true,
+		"NCCL_PXN_DISABLE":            true,
+		"NCCL_SOCKET_IFNAME":          false,
+		"NCCL_IB_ADDR_FAMILY":         false,
+		"NCCL_COMM_ID":                false,
+		"NCCL_HOSTID":                 false,
+		"NCCL_IB_HOST_ADDRESS":        false,
+		"FOO":                         false,
 	} {
 		if got := ncclVariableAllowed(name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)
