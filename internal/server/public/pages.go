@@ -42,7 +42,7 @@ func parsePage(name string) *template.Template {
 }
 
 type indexView struct {
-	Command   string
+	Site      string // install.sh is served from Site
 	SKUs      []store.SKUCount
 	Selected  string
 	Results   []store.Summary
@@ -67,7 +67,7 @@ func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	}
 	setPublicCaching(w)
 	h.render(w, r, indexTmpl, http.StatusOK, indexView{
-		Command: "curl -fsSL " + h.site + "/install.sh | sh -s -- bench", SKUs: skus, Selected: sku, Results: pg.Items,
+		Site: h.site, SKUs: skus, Selected: sku, Results: pg.Items,
 		Total: pg.Total, SignupURL: h.cfg.SignupURL,
 	})
 }

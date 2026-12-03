@@ -13,11 +13,11 @@
       <label for="mode-submit">Publish</label>
     </div>
     <div class="cmd-row term" data-mode="ui">
-      <pre><code id="cmd-ui">{{.Command}} <span class="flag">--ui</span></code></pre>
+      <pre><code id="cmd-ui">curl -fsSL {{.Site}}<wbr>/install.sh | sh -s -- bench <span class="flag">--ui</span></code></pre>
       <button type="button" class="copy" data-copy="#cmd-ui" hidden>Copy</button>
     </div>
     <div class="cmd-row term" data-mode="submit">
-      <pre><code id="cmd-submit">{{.Command}} <span class="flag">--submit</span></code></pre>
+      <pre><code id="cmd-submit">curl -fsSL {{.Site}}<wbr>/install.sh | sh -s -- bench <span class="flag">--submit</span></code></pre>
       <button type="button" class="copy" data-copy="#cmd-submit" hidden>Copy</button>
     </div>
     <p class="mode-note" data-mode="ui">You get a link to view it here. Nothing gets uploaded.</p>

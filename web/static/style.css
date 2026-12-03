@@ -140,6 +140,10 @@ footer.site p { margin: .25rem 0; }
 
 @media (max-width: 40rem) {
   .hero { padding-top: 2.5rem; }
+  /* the whole command wraps inside the terminal, so the flag and caret stay in view */
+  .cmd-row { flex-direction: column; }
+  .cmd pre { white-space: pre-wrap; overflow-wrap: break-word; overflow-x: visible; font-size: .82rem; line-height: 1.55; }
+  .copy { padding: .6rem 1.1rem; }
 }
 /* "see all" call to action under the public list */
 .more {
@@ -271,6 +275,6 @@ table.full td:first-child a { color: var(--fg); text-decoration-color: var(--acc
 .torus svg .back { opacity: .3; }
 .torus .gpus circle { fill: var(--fg); stroke: none; }
 @media (max-width: 40rem) {
-  .torus { opacity: .3; }
+  .torus { opacity: .55; }
 }
 /* end torus hero */
