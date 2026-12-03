@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/HyperbolicLabs/torus/compare/v0.2.0...v0.2.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **bench:** record the NCCL settings multi-node runs use ([#24](https://github.com/HyperbolicLabs/torus/issues/24)) ([507557d](https://github.com/HyperbolicLabs/torus/commit/507557d635b7a343e5ce7bf8ccd647f8d7813e3a))
+* **web:** docs sit on a solid sheet over the dotted background ([#21](https://github.com/HyperbolicLabs/torus/issues/21)) ([c934a6f](https://github.com/HyperbolicLabs/torus/commit/c934a6f19f9f6cde90d2dc1fa5d375f9ecf6b131))
+* **web:** versioned static asset URLs ([#23](https://github.com/HyperbolicLabs/torus/issues/23)) ([5d60550](https://github.com/HyperbolicLabs/torus/commit/5d60550ad90b744dfba0e83e0b3089aa4a3cfe92))
+
 ## [0.2.0](https://github.com/HyperbolicLabs/torus/compare/v0.1.2...v0.2.0) (2026-12-03)
 
 
