@@ -49,7 +49,7 @@ type fixture struct {
 	now time.Time
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(_ *testing.T) *fixture {
 	f := &fixture{mem: store.NewMemory(), now: time.Date(2026, 12, 3, 6, 0, 0, 0, time.UTC)}
 	f.h = New(f.mem, Config{
 		BaseURL: baseURL,
@@ -102,7 +102,9 @@ func TestSubmitListAndRender(t *testing.T) {
 	// List.
 	rec := f.do("GET", "/v1/results", nil)
 	var list struct{ Items []ResultCard }
-	json.Unmarshal(rec.Body.Bytes(), &list)
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
 	if len(list.Items) != 1 {
 		t.Fatalf("list: %s", rec.Body)
 	}
@@ -368,5 +370,62 @@ func TestPublicListCap(t *testing.T) {
 	page := f.do("GET", "/", nil).Body.String()
 	if !strings.Contains(page, fmt.Sprintf("Showing %d of %d", publicListLimit, n)) || !strings.Contains(page, "Accounts coming soon") {
 		t.Error("landing page should show the cap and the account call to action")
+	}
+}
+
+func TestListFilters(t *testing.T) {
+	f := newFixture(t)
+	f.submit(t, golden(t), http.StatusCreated)
+	for path, want := range map[string]int{
+		"/v1/results?nodes=1":                      http.StatusOK,
+		"/v1/results?sort=busbw&mem=256&cpu=x":     http.StatusOK,
+		"/v1/results?sort=fastest":                 http.StatusBadRequest,
+		"/v1/results?mem=-1":                       http.StatusBadRequest,
+		"/results?sku=H200-SXM&nodes=1&sort=busbw": http.StatusOK,
+		"/results?nodes=two":                       http.StatusBadRequest,
+	} {
+		if rec := f.do("GET", path, nil); rec.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, rec.Code, want)
+		}
+	}
+	var list struct{ Total int }
+	if err := json.Unmarshal(f.do("GET", "/v1/results?nodes=2", nil).Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 0 {
+		t.Errorf("nodes=2 matched %d single-node results", list.Total)
+	}
+}
+
+func TestViewPage(t *testing.T) {
+	f := newFixture(t)
+	rec := f.do("GET", "/view", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /view = %d", rec.Code)
+	}
+	for k, want := range map[string]string{"X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"} {
+		if got := rec.Header().Get(k); got != want {
+			t.Errorf("%s = %q, want %q", k, got, want)
+		}
+	}
+	if b := rec.Body.String(); !strings.Contains(b, "Not published or verified") || !strings.Contains(b, "/static/view.js") {
+		t.Error("view page must carry the unverified banner and its script")
+	}
+}
+
+func TestInstallPointsAtThisSite(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://torus.staging.example":  "https://torus.staging.example",
+		"":                               defaultSite,
+		"https://evil.example/$(reboot)": defaultSite,
+	} {
+		script := string(installFor(siteURL(base)))
+		if !strings.Contains(script, `site="${TORUS_SITE:-`+want+`}"`) {
+			t.Errorf("base %q: install.sh does not default to %s", base, want)
+		}
+	}
+	f := newFixture(t)
+	if b := f.do("GET", "/install.sh", nil, "Host", "evil.example").Body.String(); strings.Contains(b, "evil.example") {
+		t.Error("install.sh must not take its site from the Host header")
 	}
 }

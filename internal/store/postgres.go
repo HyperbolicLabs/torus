@@ -31,8 +31,10 @@ func OpenPostgres(ctx context.Context, url string) (*Postgres, error) {
 // Close releases the connection pool.
 func (p *Postgres) Close() { p.pool.Close() }
 
+// Ping implements Public.
 func (p *Postgres) Ping(ctx context.Context) error { return p.pool.Ping(ctx) }
 
+// Create implements Public.
 func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status string, created bool, err error) {
 	failures, err := json.Marshal(nonNil(s.Private.CheckFailures))
 	if err != nil {
@@ -46,13 +48,13 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO submissions (id, payload_digest, received_at, status, sku, gpus_per_node,
 				nodes, host_digest, fabric_digest, nccl_version, driver, cpu_model, memory_bytes,
-				all_reduce_peak_busbw, payload)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+				all_reduce_peak_busbw, payload, cpu_sockets, cpu_cores)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 			ON CONFLICT (payload_digest) DO NOTHING`,
 			s.ID, s.PayloadDigest, s.ReceivedAt, s.Status, s.SKU, s.GPUsPerNode,
 			s.Nodes, s.HostDigest, nullString(s.FabricDigest), s.NCCLVersion, s.Driver,
 			nullString(s.CPUModel), nullInt(s.MemoryBytes), nullFloat(s.AllReducePeakBusBW),
-			string(s.Payload))
+			string(s.Payload), nullInt(int64(s.CPUSockets)), nullInt(int64(s.CPUCores)))
 		if err != nil {
 			return err
 		}
@@ -78,14 +80,16 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 // summaryCols must match scanSummary.
 const summaryCols = `s.id, s.received_at, s.status, s.sku, s.gpus_per_node, s.nodes, s.host_digest,
 	coalesce(s.fabric_digest, ''), s.nccl_version, s.driver, coalesce(s.cpu_model, ''),
-	coalesce(s.memory_bytes, 0), coalesce(s.all_reduce_peak_busbw, 0)`
+	coalesce(s.memory_bytes, 0), coalesce(s.all_reduce_peak_busbw, 0),
+	coalesce(s.cpu_sockets, 0), coalesce(s.cpu_cores, 0)`
 
 func summaryDest(s *Summary) []any {
 	return []any{&s.ID, &s.ReceivedAt, &s.Status, &s.SKU, &s.GPUsPerNode, &s.Nodes,
 		&s.HostDigest, &s.FabricDigest, &s.NCCLVersion, &s.Driver, &s.CPUModel,
-		&s.MemoryBytes, &s.AllReducePeakBusBW}
+		&s.MemoryBytes, &s.AllReducePeakBusBW, &s.CPUSockets, &s.CPUCores}
 }
 
+// Get implements Public.
 func (p *Postgres) Get(ctx context.Context, id string) (*Result, error) {
 	var r Result
 	var payload []byte
@@ -112,19 +116,42 @@ func (p *Postgres) notFoundOrGone(ctx context.Context, id string) error {
 	return ErrNotFound
 }
 
-func (p *Postgres) List(ctx context.Context, f ListFilter) ([]Summary, error) {
-	rows, err := p.pool.Query(ctx, `SELECT `+summaryCols+` FROM submissions s
-		WHERE s.status = 'listed' AND ($1 = '' OR s.sku = $1)
-		ORDER BY s.received_at DESC, s.id LIMIT $2`, f.SKU, f.Limit)
+// List implements Public.
+func (p *Postgres) List(ctx context.Context, f ListFilter) (Page, error) {
+	order := `s.received_at DESC, s.id`
+	if f.Sort == SortBusBW {
+		order = `s.all_reduce_peak_busbw DESC NULLS LAST, ` + order
+	}
+	rows, err := p.pool.Query(ctx, `SELECT `+summaryCols+`, count(*) OVER () FROM submissions s
+		WHERE s.status = 'listed'
+			AND ($1 = '' OR s.sku = $1)
+			AND ($2 = 0 OR s.nodes = $2)
+			AND ($3 = '' OR s.cpu_model = $3)
+			AND ($4 = 0 OR s.memory_bytes >= $4)
+		ORDER BY `+order+` LIMIT $5`, f.SKU, f.Nodes, f.CPU, f.MinMemoryBytes, f.Limit)
+	if err != nil {
+		return Page{}, err
+	}
+	var pg Page
+	pg.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
+		var s Summary
+		return s, row.Scan(append(summaryDest(&s), &pg.Total)...)
+	})
+	return pg, err
+}
+
+// CPUs implements Public.
+func (p *Postgres) CPUs(ctx context.Context) ([]string, error) {
+	rows, err := p.pool.Query(ctx, `SELECT cpu_model FROM submissions
+		WHERE status = 'listed' AND cpu_model <> ''
+		GROUP BY cpu_model ORDER BY count(*) DESC, cpu_model`)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
-		var s Summary
-		return s, row.Scan(summaryDest(&s)...)
-	})
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// SKUs implements Public.
 func (p *Postgres) SKUs(ctx context.Context) ([]SKUCount, error) {
 	rows, err := p.pool.Query(ctx, `SELECT sku, count(*) FROM submissions
 		WHERE status = 'listed' GROUP BY sku ORDER BY count(*) DESC, sku`)
@@ -137,6 +164,7 @@ func (p *Postgres) SKUs(ctx context.Context) ([]SKUCount, error) {
 	})
 }
 
+// Rank implements Public.
 func (p *Postgres) Rank(ctx context.Context, sku string, nodes int, busbw float64, excludeID string) (int, int, error) {
 	var le, total int
 	err := p.pool.QueryRow(ctx, `SELECT
@@ -152,6 +180,7 @@ func (p *Postgres) Rank(ctx context.Context, sku string, nodes int, busbw float6
 	return le, total, nil
 }
 
+// DeleteByOwner implements Public.
 func (p *Postgres) DeleteByOwner(ctx context.Context, id, tokenHash string) error {
 	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		var stored string
@@ -207,6 +236,7 @@ func (a *adminScan) finish() (AdminRecord, error) {
 	return a.rec, nil
 }
 
+// AdminList implements Admin.
 func (p *Postgres) AdminList(ctx context.Context, status string, limit int) ([]AdminRecord, error) {
 	rows, err := p.pool.Query(ctx, `SELECT `+adminCols+` FROM submissions s
 		LEFT JOIN submission_private p ON p.id = s.id
@@ -224,6 +254,7 @@ func (p *Postgres) AdminList(ctx context.Context, status string, limit int) ([]A
 	})
 }
 
+// AdminGet implements Admin.
 func (p *Postgres) AdminGet(ctx context.Context, id string) (*AdminRecord, error) {
 	var a adminScan
 	var payload []byte
@@ -240,6 +271,7 @@ func (p *Postgres) AdminGet(ctx context.Context, id string) (*AdminRecord, error
 	return &rec, err
 }
 
+// SetStatus implements Admin.
 func (p *Postgres) SetStatus(ctx context.Context, id, status, actor, reason string) error {
 	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE submissions SET status = $2 WHERE id = $1`, id, status)
@@ -253,6 +285,7 @@ func (p *Postgres) SetStatus(ctx context.Context, id, status, actor, reason stri
 	})
 }
 
+// AdminDelete implements Admin.
 func (p *Postgres) AdminDelete(ctx context.Context, id, actor, reason string) error {
 	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		if err := deleteTx(ctx, tx, id, actor, reason); err != nil {

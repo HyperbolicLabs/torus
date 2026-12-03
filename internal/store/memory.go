@@ -36,6 +36,7 @@ func (m *Memory) find(id string) int {
 	return slices.IndexFunc(m.subs, func(s NewSubmission) bool { return s.ID == id })
 }
 
+// Create implements Public.
 func (m *Memory) Create(_ context.Context, s *NewSubmission) (string, string, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -49,6 +50,7 @@ func (m *Memory) Create(_ context.Context, s *NewSubmission) (string, string, bo
 	return s.ID, s.Status, true, nil
 }
 
+// Get implements Public.
 func (m *Memory) Get(_ context.Context, id string) (*Result, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -95,22 +97,55 @@ func (m *Memory) newestFirst(status string) []NewSubmission {
 	return out
 }
 
-func (m *Memory) List(_ context.Context, f ListFilter) ([]Summary, error) {
+// List implements Public.
+func (m *Memory) List(_ context.Context, f ListFilter) (Page, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var out []Summary
+	var all []Summary
 	for _, s := range m.newestFirst(StatusListed) {
-		if f.SKU != "" && s.SKU != f.SKU {
+		switch {
+		case f.SKU != "" && s.SKU != f.SKU,
+			f.Nodes != 0 && s.Nodes != f.Nodes,
+			f.CPU != "" && s.CPUModel != f.CPU,
+			f.MinMemoryBytes != 0 && s.MemoryBytes < f.MinMemoryBytes:
 			continue
 		}
-		if f.Limit > 0 && len(out) >= f.Limit {
-			break
-		}
-		out = append(out, s.Summary)
+		all = append(all, s.Summary)
 	}
+	if f.Sort == SortBusBW {
+		sort.SliceStable(all, func(i, j int) bool { return all[i].AllReducePeakBusBW > all[j].AllReducePeakBusBW })
+	}
+	pg := Page{Items: all, Total: len(all)}
+	if f.Limit > 0 && len(all) > f.Limit {
+		pg.Items = all[:f.Limit]
+	}
+	return pg, nil
+}
+
+// CPUs implements Public.
+func (m *Memory) CPUs(_ context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	counts := map[string]int{}
+	for _, s := range m.newestFirst(StatusListed) {
+		if s.CPUModel != "" {
+			counts[s.CPUModel]++
+		}
+	}
+	out := make([]string, 0, len(counts))
+	for k := range counts {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if counts[out[i]] != counts[out[j]] {
+			return counts[out[i]] > counts[out[j]]
+		}
+		return out[i] < out[j]
+	})
 	return out, nil
 }
 
+// SKUs implements Public.
 func (m *Memory) SKUs(_ context.Context) ([]SKUCount, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -131,6 +166,7 @@ func (m *Memory) SKUs(_ context.Context) ([]SKUCount, error) {
 	return out, nil
 }
 
+// Rank implements Public.
 func (m *Memory) Rank(_ context.Context, sku string, nodes int, busbw float64, excludeID string) (int, int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -147,6 +183,7 @@ func (m *Memory) Rank(_ context.Context, sku string, nodes int, busbw float64, e
 	return le, total, nil
 }
 
+// DeleteByOwner implements Public.
 func (m *Memory) DeleteByOwner(_ context.Context, id, tokenHash string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -169,6 +206,7 @@ func (m *Memory) delete(i int, actor, reason string) {
 	m.subs = slices.Delete(m.subs, i, i+1)
 }
 
+// Ping implements Public.
 func (m *Memory) Ping(context.Context) error { return nil }
 
 func adminRecord(s NewSubmission, withPayload bool) AdminRecord {
@@ -177,9 +215,10 @@ func adminRecord(s NewSubmission, withPayload bool) AdminRecord {
 	if !withPayload {
 		s.Payload = nil
 	}
-	return AdminRecord{Result: s.Result, PayloadDigest: s.PayloadDigest, Private: s.Private}
+	return AdminRecord(s)
 }
 
+// AdminList implements Admin.
 func (m *Memory) AdminList(_ context.Context, status string, limit int) ([]AdminRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -193,6 +232,7 @@ func (m *Memory) AdminList(_ context.Context, status string, limit int) ([]Admin
 	return out, nil
 }
 
+// AdminGet implements Admin.
 func (m *Memory) AdminGet(_ context.Context, id string) (*AdminRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -204,6 +244,7 @@ func (m *Memory) AdminGet(_ context.Context, id string) (*AdminRecord, error) {
 	return &r, nil
 }
 
+// SetStatus implements Admin.
 func (m *Memory) SetStatus(_ context.Context, id, status, actor, reason string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -216,6 +257,7 @@ func (m *Memory) SetStatus(_ context.Context, id, status, actor, reason string) 
 	return nil
 }
 
+// AdminDelete implements Admin.
 func (m *Memory) AdminDelete(_ context.Context, id, actor, reason string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

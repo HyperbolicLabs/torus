@@ -10,6 +10,15 @@ linters:
     - revive
     - staticcheck
     - unused
+  settings:
+    errcheck:
+      # Writes to an http.ResponseWriter fail only when the client has gone;
+      # handlers have nothing useful to do about it.
+      exclude-functions:
+        - io.WriteString
+        - (net/http.ResponseWriter).Write
+        # Since Go 1.24, crypto/rand.Read never returns an error.
+        - crypto/rand.Read
   exclusions:
     presets:
       - std-error-handling

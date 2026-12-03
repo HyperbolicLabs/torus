@@ -29,7 +29,9 @@ func openTestPostgres(t *testing.T) *Postgres {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Logf("drop test schema: %v", err)
+		}
 		admin.Close(context.Background())
 	})
 	u, err := url.Parse(raw)
@@ -94,14 +96,24 @@ func TestPostgres(t *testing.T) {
 		t.Errorf("old token: %v", err)
 	}
 
-	list, err := p.List(ctx, ListFilter{Limit: 10})
-	if err != nil || len(list) != 2 || list[0].ID != "b" || list[1].ID != "a" {
-		t.Fatalf("list: %+v %v", list, err)
+	pg, err := p.List(ctx, ListFilter{Limit: 10})
+	list := pg.Items
+	if err != nil || len(list) != 2 || pg.Total != 2 || list[0].ID != "b" || list[1].ID != "a" {
+		t.Fatalf("list: %+v %v", pg, err)
+	}
+	if pg, _ := p.List(ctx, ListFilter{Limit: 1}); len(pg.Items) != 1 || pg.Total != 2 {
+		t.Errorf("limit keeps total: %+v", pg)
+	}
+	if pg, _ := p.List(ctx, ListFilter{Nodes: 2, Limit: 10}); pg.Total != 0 {
+		t.Errorf("nodes filter: %+v", pg)
+	}
+	if pg, _ := p.List(ctx, ListFilter{MinMemoryBytes: 1, Limit: 10}); pg.Total != 0 {
+		t.Errorf("memory filter must exclude hidden memory: %+v", pg)
 	}
 	if list[0].AllReducePeakBusBW != 470 || list[0].CPUModel != "" || list[0].FabricDigest != "" {
 		t.Errorf("summary: %+v", list[0])
 	}
-	if l, _ := p.List(ctx, ListFilter{SKU: "B200-SXM", Limit: 10}); len(l) != 0 {
+	if l, _ := p.List(ctx, ListFilter{SKU: "B200-SXM", Limit: 10}); len(l.Items) != 0 {
 		t.Errorf("sku filter: %+v", l)
 	}
 	skus, err := p.SKUs(ctx)
@@ -155,8 +167,12 @@ func TestPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	var privRows, actions int
-	p.pool.QueryRow(ctx, `SELECT count(*) FROM submission_private`).Scan(&privRows)
-	p.pool.QueryRow(ctx, `SELECT count(*) FROM admin_actions WHERE actor = 'alice'`).Scan(&actions)
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM submission_private`).Scan(&privRows); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM admin_actions WHERE actor = 'alice'`).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
 	if privRows != 1 || actions != 2 {
 		t.Errorf("private rows = %d (want 1), admin actions = %d (want 2)", privRows, actions)
 	}
