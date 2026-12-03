@@ -82,7 +82,7 @@ func Host(ctx context.Context, o Options) (*v1alpha1.Host, *v1alpha1.Env, error)
 		Driver:        smi.Driver,
 		CUDA:          smi.CUDA,
 		Container:     inContainer(),
-		NCCLVariables: ncclEnv(),
+		NCCLVariables: NCCLEnv(),
 	}
 	if v, err := exec.CommandContext(ctx, "systemd-detect-virt").Output(); err == nil {
 		env.Virtualized = strings.TrimSpace(string(v))
@@ -208,9 +208,9 @@ func inContainer() bool {
 	return os.Getenv("container") != ""
 }
 
-// ncclEnv returns NCCL_* settings, which materially affect results.
-// Values that may carry addresses are redacted.
-func ncclEnv() map[string]string {
+// NCCLEnv returns this process's NCCL_* settings, which materially affect
+// results. Values that may carry addresses are redacted.
+func NCCLEnv() map[string]string {
 	m := map[string]string{}
 	for _, kv := range os.Environ() {
 		k, v, _ := strings.Cut(kv, "=")
