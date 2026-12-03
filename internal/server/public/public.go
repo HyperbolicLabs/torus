@@ -196,7 +196,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := validateLabels(sub.Metadata.Labels); err != nil {
+	if err := v1alpha1.ValidateLabels(sub.Metadata.Labels); err != nil {
 		httpx.WriteError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}

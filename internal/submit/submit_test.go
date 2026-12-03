@@ -111,3 +111,16 @@ func golden(t *testing.T) *v1alpha1.Submission {
 	}
 	return &s
 }
+
+// Reserved labels are refused before anything is sent.
+func TestPostRefusesReservedLabels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("a reserved label reached the server")
+	}))
+	defer srv.Close()
+	sub := golden(t)
+	sub.Metadata.Labels = map[string]string{"region": "us-east-1"}
+	if _, err := Post(context.Background(), srv.URL, "", "test", sub); err == nil || !strings.Contains(err.Error(), "reserved") {
+		t.Errorf("err = %v", err)
+	}
+}

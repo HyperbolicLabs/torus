@@ -53,7 +53,8 @@ A detector is one small Go type (`cluster.Detector`: `Source()` and
 Kubeflow MPI operator). New environments are additive, one detector each:
 cloud instance groups (peer metadata), Kubernetes MPIJob, cloud instance
 metadata. The same mechanism can later label the provider and region a run
-came from.
+came from, once submissions are authenticated: until then `provider` and
+`region` labels are reserved, because an anonymous one can't be verified.
 
 SSH uses the user's own config and agent, with `--ssh-identity`,
 `--ssh-user` and `--ssh-port` passed identically to ssh, scp and `mpirun`'s

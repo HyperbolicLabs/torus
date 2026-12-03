@@ -56,6 +56,9 @@ func Post(ctx context.Context, endpoint, token, userAgent string, s *v1alpha1.Su
 	if err := s.Validate(v1alpha1.DefaultLimits); err != nil {
 		return nil, fmt.Errorf("result can't be submitted:\n%w", err)
 	}
+	if err := v1alpha1.ValidateLabels(s.Metadata.Labels); err != nil {
+		return nil, fmt.Errorf("result can't be submitted: %w", err)
+	}
 	body, err := json.Marshal(s)
 	if err != nil {
 		return nil, err

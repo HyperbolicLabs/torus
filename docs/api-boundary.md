@@ -63,7 +63,8 @@ the admin API. The server stores no data derived from client IP addresses.
   `ResultDetail`), never stored rows; `/raw` is the stored redacted,
   re-keyed document.
 - Validation the server does itself: labels match `^[A-Za-z0-9._-]{1,63}$`,
-  max 8, else 422. NCCL variables are published as set,
+  max 8, and no key names a provider or region (reserved until submissions
+  are authenticated), else 422. NCCL variables are published as set,
   except values that may identify a machine or network: names containing
   `IFNAME`, `ADDR`, `HOST`, `COMM_ID`, `FILE` or `PATH`, and values holding
   a `/`, an IPv4 address or more than 256 characters, are stored as

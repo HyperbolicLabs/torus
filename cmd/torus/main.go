@@ -126,7 +126,7 @@ func benchNCCL(ctx context.Context, args []string) error {
 		testsDir   = fs.String("nccl-tests-dir", "", "use prebuilt nccl-tests binaries from this directory")
 		noCPU      = fs.Bool("no-cpu", false, "omit CPU model from the submission")
 		noMem      = fs.Bool("no-memory", false, "omit memory size from the submission")
-		labels     = fs.String("label", "", "comma-separated key=value labels, e.g. provider=acme")
+		labels     = fs.String("label", "", "comma-separated key=value labels, e.g. rack=a12 (provider and region are reserved)")
 		hosts      = fs.String("hosts", "", "comma-separated hosts for a multi-node run (reached over ssh)")
 		hostfile   = fs.String("hostfile", "", "OpenMPI-style hostfile for a multi-node run")
 		singleNode = fs.Bool("single-node", false, "ignore any scheduler allocation and benchmark this host only")
@@ -141,6 +141,9 @@ func benchNCCL(ctx context.Context, args []string) error {
 	}
 	if *iters < 1 {
 		return fmt.Errorf("--iters must be at least 1")
+	}
+	if err := v1alpha1.ValidateLabels(parseLabels(*labels)); err != nil {
+		return fmt.Errorf("--label: %w", err)
 	}
 	var warmupIters *int // nil: nccl.DefaultWarmup
 	if flagSet(fs, "warmup") {

@@ -316,7 +316,10 @@ func TestRejects(t *testing.T) {
 		"no runs":        {mutate(t, func(d map[string]any) { d["runs"] = []any{} }), 400},
 		"not json":       {[]byte("{"), 400},
 		"bad label": {mutate(t, func(d map[string]any) {
-			d["metadata"].(map[string]any)["labels"] = map[string]any{"provider": "a b"}
+			d["metadata"].(map[string]any)["labels"] = map[string]any{"rack": "a b"}
+		}), 422},
+		"provider label": {mutate(t, func(d map[string]any) {
+			d["metadata"].(map[string]any)["labels"] = map[string]any{"provider": "acme"}
 		}), 422},
 		"too big": {bytes.Repeat([]byte(" "), maxSubmissionBytes+1), 413},
 		"huge value": {mutate(t, func(d map[string]any) {
