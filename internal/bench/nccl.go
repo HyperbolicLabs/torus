@@ -26,7 +26,7 @@ type NCCLOptions struct {
 	MinBytes  string
 	MaxBytes  string
 	Iters     int
-	Warmup    int // nccl-tests -w; 0 for nccl.Config's default
+	Warmup    *int // nccl-tests -w; nil for nccl.DefaultWarmup
 	TestsDir  string
 	CacheDir  string
 	Collect   collect.Options
@@ -154,8 +154,8 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 		fmt.Fprintf(o.Log, "baseline all_reduce on each host\n")
 		base := make([]*v1alpha1.NCCLRun, len(hosts))
 		err := parallel(hosts, func(i int, h string) error {
-			cmd := fmt.Sprintf("%s%s bench nccl --single-node --json --ops all_reduce --nccl-tests-dir %s --min-bytes %s --max-bytes %s --iters %d --warmup %d%s 2>/dev/null",
-				forwardedEnv(os.Environ()), o.RemoteBin, shellQuote(bin), shellQuote(o.MinBytes), shellQuote(o.MaxBytes), o.Iters, o.Warmup, collectFlags(o.Collect))
+			cmd := fmt.Sprintf("%s%s bench nccl --single-node --json --ops all_reduce --nccl-tests-dir %s --min-bytes %s --max-bytes %s --iters %d%s%s 2>/dev/null",
+				forwardedEnv(os.Environ()), o.RemoteBin, shellQuote(bin), shellQuote(o.MinBytes), shellQuote(o.MaxBytes), o.Iters, warmupFlag(o.Warmup), collectFlags(o.Collect))
 			out, err := o.SSH.Run(ctx, h, cmd)
 			if err != nil {
 				return err
@@ -303,4 +303,13 @@ func Short(d string) string {
 		return d[:i+13]
 	}
 	return d
+}
+
+// warmupFlag forwards --warmup to a remote torus only when the user set
+// it, so the remote picks its own default otherwise.
+func warmupFlag(w *int) string {
+	if w == nil {
+		return ""
+	}
+	return fmt.Sprintf(" --warmup %d", *w)
 }

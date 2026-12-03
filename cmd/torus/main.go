@@ -122,7 +122,7 @@ func benchNCCL(ctx context.Context, args []string) error {
 		minBytes   = fs.String("min-bytes", "8", "smallest message size")
 		maxBytes   = fs.String("max-bytes", "8G", "largest message size")
 		iters      = fs.Int("iters", 20, "iterations per message size")
-		warmup     = fs.Int("warmup", 0, "untimed iterations before each message size (default 5 on one host, 10 across hosts)")
+		warmup     = fs.Int("warmup", 0, "untimed iterations before each message size (default: a quarter of --iters on one host, half across hosts)")
 		testsDir   = fs.String("nccl-tests-dir", "", "use prebuilt nccl-tests binaries from this directory")
 		noCPU      = fs.Bool("no-cpu", false, "omit CPU model from the submission")
 		noMem      = fs.Bool("no-memory", false, "omit memory size from the submission")
@@ -138,6 +138,16 @@ func benchNCCL(ctx context.Context, args []string) error {
 	)
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *iters < 1 {
+		return fmt.Errorf("--iters must be at least 1")
+	}
+	var warmupIters *int // nil: nccl.DefaultWarmup
+	if flagSet(fs, "warmup") {
+		if *warmup < 0 {
+			return fmt.Errorf("--warmup must be 0 or more")
+		}
+		warmupIters = warmup
 	}
 	logw := os.Stderr
 	started := time.Now().UTC()
@@ -169,7 +179,7 @@ func benchNCCL(ctx context.Context, args []string) error {
 		MinBytes:  *minBytes,
 		MaxBytes:  *maxBytes,
 		Iters:     *iters,
-		Warmup:    *warmup,
+		Warmup:    warmupIters,
 		TestsDir:  *testsDir,
 		CacheDir:  filepath.Join(cache, "torus"),
 		Collect:   collect.Options{IncludeCPU: !*noCPU, IncludeMemory: !*noMem},
@@ -357,4 +367,11 @@ func parseLabels(s string) map[string]string {
 		}
 	}
 	return m
+}
+
+// flagSet reports whether name was given on the command line.
+func flagSet(fs *flag.FlagSet, name string) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
 }
