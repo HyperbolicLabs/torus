@@ -115,6 +115,8 @@ th { font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .06
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--panel); }
 .num { text-align: right; }
+/* a short column head with its unit underneath keeps number columns narrow */
+.th-sub { display: block; font-size: .85em; opacity: .75; text-transform: none; letter-spacing: 0; }
 .unit { text-transform: none; }
 tr.over td { color: var(--muted); }
 .flag { color: #ff6b6b; font-size: .75rem; }
@@ -144,6 +146,8 @@ footer.site p { margin: .25rem 0; }
   .cmd-row { flex-direction: column; }
   .cmd pre { white-space: pre-wrap; overflow-wrap: break-word; overflow-x: visible; font-size: .82rem; line-height: 1.55; }
   .copy { padding: .6rem 1.1rem; }
+  /* the landing table drops secondary columns so the numbers stay on screen */
+  .opt { display: none; }
 }
 /* "see all" call to action under the public list */
 .more {
