@@ -168,12 +168,9 @@ footer.site p { margin: .25rem 0; }
 }
 .back:hover, .back:focus-visible { color: var(--fg); }
 .back-arrow { display: inline-block; color: var(--accent-fg); }
-.back-ring { width: 22px; height: 22px; fill: none; stroke: var(--line); stroke-width: 1.4; }
-.back-ring ellipse + ellipse { stroke: var(--accent-fg); opacity: .5; }
-.back:hover .back-ring, .back:focus-visible .back-ring { stroke: var(--muted); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .back, .back-ring { transition: color .25s ease, stroke .25s ease; }
+  .back { transition: color .25s ease; }
   .back-arrow { transition: transform .25s ease; }
   .back:hover .back-arrow, .back:focus-visible .back-arrow { transform: translateX(-3px); }
   a, .skus a { transition: color .15s, border-color .15s; }

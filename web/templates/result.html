@@ -10,7 +10,6 @@
     <a class="back" href="/?sku={{.SKU}}#results" data-back>
       <span class="back-arrow" aria-hidden="true">←</span>
       <span>{{.SKU}} results</span>
-      <svg class="back-ring" viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="20" rx="17" ry="7"/><ellipse cx="20" cy="20" rx="9" ry="3.5"/></svg>
     </a>
   </div>
   <h1>{{.SKU}} <span class="dim">{{.GPUsPerNode}} GPU{{if ne .GPUsPerNode 1}}s{{end}} × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}}</span></h1>
