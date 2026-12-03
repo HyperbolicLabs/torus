@@ -288,6 +288,9 @@ func publish(ctx context.Context, endpoint string, sub *v1alpha1.Submission, log
 		return err
 	}
 	fmt.Fprintf(logw, "submitted (%s): %s\n", resp.Status, resp.URL)
+	for _, n := range resp.Notes {
+		fmt.Fprintf(logw, "  %s\n", n)
+	}
 	if resp.ManageToken != "" {
 		if dir, err := os.UserConfigDir(); err == nil {
 			path, err := submit.SaveReceipt(filepath.Join(dir, "torus"), submit.Receipt{

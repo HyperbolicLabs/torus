@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,17 +45,22 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 	if err != nil {
 		return "", "", false, err
 	}
+	notes, err := json.Marshal(nonNil(s.Notes))
+	if err != nil {
+		return "", "", false, err
+	}
 	err = pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO submissions (id, payload_digest, received_at, status, sku, gpus_per_node,
 				nodes, host_digest, fabric_digest, nccl_version, driver, cpu_model, memory_bytes,
-				all_reduce_peak_busbw, payload, cpu_sockets, cpu_cores)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+				all_reduce_peak_busbw, payload, cpu_sockets, cpu_cores, notes, rules_version)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 			ON CONFLICT (payload_digest) DO NOTHING`,
 			s.ID, s.PayloadDigest, s.ReceivedAt, s.Status, s.SKU, s.GPUsPerNode,
 			s.Nodes, s.HostDigest, nullString(s.FabricDigest), s.NCCLVersion, s.Driver,
 			nullString(s.CPUModel), nullInt(s.MemoryBytes), nullFloat(s.AllReducePeakBusBW),
-			string(s.Payload), nullInt(int64(s.CPUSockets)), nullInt(int64(s.CPUCores)))
+			string(s.Payload), nullInt(int64(s.CPUSockets)), nullInt(int64(s.CPUCores)), string(notes),
+			s.RulesVersion)
 		if err != nil {
 			return err
 		}
@@ -92,13 +98,16 @@ func summaryDest(s *Summary) []any {
 // Get implements Public.
 func (p *Postgres) Get(ctx context.Context, id string) (*Result, error) {
 	var r Result
-	var payload []byte
-	err := p.pool.QueryRow(ctx, `SELECT `+summaryCols+`, s.payload FROM submissions s
-		WHERE s.id = $1 AND s.status <> 'hidden'`, id).Scan(append(summaryDest(&r.Summary), &payload)...)
+	var payload, notes []byte
+	err := p.pool.QueryRow(ctx, `SELECT `+summaryCols+`, s.notes, s.payload FROM submissions s
+		WHERE s.id = $1 AND s.status <> 'hidden'`, id).Scan(append(summaryDest(&r.Summary), &notes, &payload)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, p.notFoundOrGone(ctx, id)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(notes, &r.Notes); err != nil {
 		return nil, err
 	}
 	r.Payload = payload
@@ -215,18 +224,22 @@ func deleteTx(ctx context.Context, tx pgx.Tx, id, actor, reason string) error {
 
 // adminCols must match adminDest.
 const adminCols = summaryCols + `, s.payload_digest,
-	coalesce(p.check_failures, '[]'), coalesce(p.private_digests, '{}')`
+	coalesce(p.check_failures, '[]'), coalesce(p.private_digests, '{}'), s.notes, s.rules_version`
 
 type adminScan struct {
-	rec               AdminRecord
-	failures, digests []byte
+	rec                      AdminRecord
+	failures, digests, notes []byte
 }
 
 func (a *adminScan) dest() []any {
-	return append(summaryDest(&a.rec.Summary), &a.rec.PayloadDigest, &a.failures, &a.digests)
+	return append(summaryDest(&a.rec.Summary), &a.rec.PayloadDigest, &a.failures, &a.digests,
+		&a.notes, &a.rec.RulesVersion)
 }
 
 func (a *adminScan) finish() (AdminRecord, error) {
+	if err := json.Unmarshal(a.notes, &a.rec.Notes); err != nil {
+		return a.rec, err
+	}
 	if err := json.Unmarshal(a.failures, &a.rec.Private.CheckFailures); err != nil {
 		return a.rec, err
 	}
@@ -293,6 +306,65 @@ func (p *Postgres) AdminDelete(ctx context.Context, id, actor, reason string) er
 		}
 		return logAction(ctx, tx, actor, "delete", id, reason)
 	})
+}
+
+// operatorActed is true for submissions an operator has acted on.
+const operatorActed = `EXISTS (SELECT 1 FROM admin_actions a WHERE a.submission_id = s.id AND a.actor <> '` + ActorRules + `')`
+
+// Stale implements Classifier.
+func (p *Postgres) Stale(ctx context.Context, version int, afterID string, limit int) ([]Stored, error) {
+	rows, err := p.pool.Query(ctx, `SELECT s.id, s.payload FROM submissions s
+		WHERE s.rules_version < $1 AND s.id > $2 AND NOT `+operatorActed+`
+		ORDER BY s.id LIMIT $3`, version, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Stored, error) {
+		var st Stored
+		err := row.Scan(&st.ID, &st.Payload)
+		return st, err
+	})
+}
+
+// Reclassify implements Classifier.
+func (p *Postgres) Reclassify(ctx context.Context, id string, c Classification) (before string, updated bool, err error) {
+	notes, err := json.Marshal(nonNil(c.Notes))
+	if err != nil {
+		return "", false, err
+	}
+	failures, err := json.Marshal(nonNil(c.CheckFailures))
+	if err != nil {
+		return "", false, err
+	}
+	err = pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+		// The row lock serializes this with SetStatus, so an operator's
+		// decision made meanwhile is never overwritten.
+		err := tx.QueryRow(ctx, `SELECT s.status FROM submissions s
+			WHERE s.id = $1 AND s.rules_version < $2 AND NOT `+operatorActed+`
+			FOR UPDATE`, id, c.RulesVersion).Scan(&before)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE submissions SET status = $2, sku = $3, gpus_per_node = $4,
+			nodes = $5, all_reduce_peak_busbw = $6, notes = $7, rules_version = $8 WHERE id = $1`,
+			id, c.Status, c.SKU, c.GPUsPerNode, c.Nodes, nullFloat(c.AllReducePeakBusBW),
+			string(notes), c.RulesVersion); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE submission_private SET check_failures = $2 WHERE id = $1`,
+			id, string(failures)); err != nil {
+			return err
+		}
+		updated = true
+		if before == c.Status {
+			return nil
+		}
+		return logAction(ctx, tx, ActorRules, "status:"+c.Status, id, "reclassified by rules v"+strconv.Itoa(c.RulesVersion)+" from "+before)
+	})
+	return before, updated, err
 }
 
 func logAction(ctx context.Context, tx pgx.Tx, actor, action, id, reason string) error {

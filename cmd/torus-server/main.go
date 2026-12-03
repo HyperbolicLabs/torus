@@ -72,6 +72,8 @@ func run(log *slog.Logger, args []string) error {
 	}
 	defer st.Close()
 
+	go public.RunReclassifier(ctx, st, log, 10*time.Minute)
+
 	servers := []*http.Server{
 		newServer(*publicAddr, httpx.Log(log, public.New(st, public.Config{
 			BaseURL: *baseURL, SignupURL: *signupURL, Pepper: []byte(*pepper), Logger: log,

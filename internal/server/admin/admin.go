@@ -61,8 +61,12 @@ func guard(token string, next http.Handler) http.Handler {
 				return
 			}
 		}
-		if strings.TrimSpace(r.Header.Get(operatorHeader)) == "" {
+		switch op := strings.TrimSpace(r.Header.Get(operatorHeader)); op {
+		case "":
 			httpx.WriteError(w, http.StatusBadRequest, operatorHeader+" header required")
+			return
+		case store.ActorRules, store.ActorOwner: // reserved for the server and submitters
+			httpx.WriteError(w, http.StatusBadRequest, operatorHeader+" "+op+" is reserved")
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
@@ -85,7 +89,9 @@ type Submission struct {
 	Driver             string            `json:"driver"`
 	AllReducePeakBusBW float64           `json:"allReducePeakBusBwGBps"`
 	PayloadDigest      string            `json:"payloadDigest"`
+	Notes              []string          `json:"notes,omitempty"`
 	CheckFailures      []string          `json:"checkFailures"`
+	RulesVersion       int               `json:"rulesVersion"`
 	PrivateDigests     map[string]string `json:"privateDigests,omitempty"`
 	Payload            json.RawMessage   `json:"payload,omitempty"`
 }
@@ -104,7 +110,9 @@ func view(r store.AdminRecord) Submission {
 		Driver:             r.Driver,
 		AllReducePeakBusBW: r.AllReducePeakBusBW,
 		PayloadDigest:      r.PayloadDigest,
+		Notes:              r.Notes,
 		CheckFailures:      r.Private.CheckFailures,
+		RulesVersion:       r.RulesVersion,
 		PrivateDigests:     r.Private.PrivateDigests,
 		Payload:            r.Payload,
 	}
@@ -178,7 +186,7 @@ func (h *handler) setStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !store.ValidStatus(req.Status) {
-		httpx.WriteError(w, http.StatusBadRequest, "status must be listed, quarantined or hidden")
+		httpx.WriteError(w, http.StatusBadRequest, "status must be listed, unranked, quarantined or hidden")
 		return
 	}
 	id, actor := r.PathValue("id"), r.Header.Get(operatorHeader)

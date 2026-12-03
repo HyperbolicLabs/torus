@@ -153,6 +153,8 @@ type runView struct {
 type resultView struct {
 	store.Summary
 	Listed   bool
+	Unranked bool
+	Notes    []string
 	Product  string
 	Runs     []runView
 	Env      v1alpha1.Env
@@ -182,6 +184,8 @@ func (h *handler) resultPage(w http.ResponseWriter, r *http.Request) {
 	v := resultView{
 		Summary:  res.Summary,
 		Listed:   res.Status == store.StatusListed,
+		Unranked: res.Status == store.StatusUnranked,
+		Notes:    res.Notes,
 		Env:      sub.Env,
 		Labels:   sub.Metadata.Labels,
 		Bound:    intraNodeBusBW[res.SKU],

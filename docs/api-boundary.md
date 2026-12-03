@@ -16,8 +16,9 @@ duration and a request ID. A test asserts that the public mux serves no
 
 ## Storage
 
-- `submissions`: public columns only, plus `status` (`listed | quarantined |
-  hidden`) and `payload_digest` (sha256 of the received body, UNIQUE). An
+- `submissions`: public columns only, plus `status` (`listed | unranked |
+  quarantined | hidden`), `notes` (public reasons a result is unranked) and
+  `payload_digest` (sha256 of the received body, UNIQUE). An
   identical re-POST returns the same id with a fresh manage token. Ids are
   128 random bits, base32 (26 chars), unrelated to the payload digest.
 - `submission_private`: `manage_token_hash`, `check_failures`,

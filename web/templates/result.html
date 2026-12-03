@@ -17,7 +17,9 @@
     <div><dt>CPU</dt><dd>{{with .CPU}}{{or $.CPUModel "Unidentified CPU"}}<span class="meta">{{if .Sockets}}{{.Sockets}} socket{{if ne .Sockets 1}}s{{end}} · {{end}}{{if .Cores}}{{.Cores}} cores · {{end}}{{.Threads}} threads{{with .NUMANodes}} · {{.}} NUMA node{{if ne . 1}}s{{end}}{{end}}</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
     <div><dt>Memory</dt><dd>{{with mem .MemoryBytes}}{{.}}<span class="meta">usable, per node</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
   </dl>
-  {{if not .Listed}}
+  {{if .Unranked}}
+  <div class="notice" role="status"><p>Unranked: this result isn't on the public list. Anyone with this link can see it.</p>{{with .Notes}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>
+  {{else if not .Listed}}
   <p class="notice" role="status">Unlisted: this result did not pass the automatic checks, so it isn't on the public list. Anyone with this link can see it.</p>
   {{end}}
   {{if .Compare}}<p class="compare">{{.Compare}}</p>{{end}}

@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -27,6 +29,7 @@ func NewMemory() *Memory { return &Memory{tombstones: map[string]Tombstone{}} }
 
 func clone(s NewSubmission) NewSubmission {
 	s.Payload = slices.Clone(s.Payload)
+	s.Notes = slices.Clone(s.Notes)
 	s.Private.CheckFailures = slices.Clone(s.Private.CheckFailures)
 	s.Private.PrivateDigests = maps.Clone(s.Private.PrivateDigests)
 	return s
@@ -204,6 +207,50 @@ func (m *Memory) DeleteByOwner(_ context.Context, id, tokenHash string) error {
 func (m *Memory) delete(i int, actor, reason string) {
 	m.tombstones[m.subs[i].ID] = Tombstone{Actor: actor, Reason: reason}
 	m.subs = slices.Delete(m.subs, i, i+1)
+}
+
+// operatorActed reports whether an operator has acted on id. Callers hold m.mu.
+func (m *Memory) operatorActed(id string) bool {
+	return slices.ContainsFunc(m.actions, func(a AdminAction) bool {
+		return a.SubmissionID == id && a.Actor != ActorRules
+	})
+}
+
+// Stale implements Classifier.
+func (m *Memory) Stale(_ context.Context, version int, afterID string, limit int) ([]Stored, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Stored
+	for _, s := range m.subs {
+		if s.RulesVersion < version && s.ID > afterID && !m.operatorActed(s.ID) {
+			out = append(out, Stored{ID: s.ID, Payload: slices.Clone(s.Payload)})
+		}
+	}
+	slices.SortFunc(out, func(a, b Stored) int { return strings.Compare(a.ID, b.ID) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// Reclassify implements Classifier.
+func (m *Memory) Reclassify(_ context.Context, id string, c Classification) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := m.find(id)
+	if i < 0 || m.subs[i].RulesVersion >= c.RulesVersion || m.operatorActed(id) {
+		return "", false, nil
+	}
+	s := &m.subs[i]
+	before := s.Status
+	s.Status, s.SKU, s.GPUsPerNode, s.Nodes = c.Status, c.SKU, c.GPUsPerNode, c.Nodes
+	s.AllReducePeakBusBW, s.RulesVersion = c.AllReducePeakBusBW, c.RulesVersion
+	s.Notes = slices.Clone(c.Notes)
+	s.Private.CheckFailures = slices.Clone(c.CheckFailures)
+	if before != c.Status {
+		m.actions = append(m.actions, AdminAction{ActorRules, "status:" + c.Status, id, fmt.Sprintf("reclassified by rules v%d from %s", c.RulesVersion, before)})
+	}
+	return before, true, nil
 }
 
 // Ping implements Public.

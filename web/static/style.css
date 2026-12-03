@@ -125,6 +125,8 @@ tr.over td { color: var(--muted); }
 
 .result h1 { font-weight: 500; font-size: clamp(1.75rem, 4vw, 2.5rem); letter-spacing: -.03em; margin: 0 0 1rem; }
 .notice { border-left: 2px solid var(--accent); padding: .5rem .9rem; background: var(--panel); }
+.notice p { margin: 0; }
+.notice ul { margin: .4rem 0 0; padding-left: 1.1rem; color: var(--muted); }
 .compare { font-size: 1.05rem; }
 .compare::before { content: ""; display: inline-block; width: .5rem; height: .5rem; background: var(--cyan); margin-right: .6rem; vertical-align: middle; }
 .env { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.5rem; margin: 0; font-size: .875rem; }

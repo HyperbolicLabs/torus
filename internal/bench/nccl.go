@@ -52,6 +52,9 @@ func ncclSingle(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error
 	if len(host.GPUs) == 0 {
 		return nil, errors.New("no NVIDIA GPUs found")
 	}
+	if len(host.GPUs) < 2 {
+		return nil, errors.New("this host has 1 GPU: torus measures the interconnect between GPUs, so it needs at least 2 (on one host, or one per host with --hosts)")
+	}
 	fmt.Fprintf(o.Log, "host %s: %d× %s, driver %s, CUDA %s\n",
 		Short(host.Digest), len(host.GPUs), host.GPUs[0].SKU, env.Driver, env.CUDA)
 
@@ -142,7 +145,9 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 	gpus := len(inv[0].host.GPUs)
 	fmt.Fprintf(o.Log, "fabric %s: %d ranks\n", Short(sub.Fabric.Digest), gpus*len(hosts))
 
-	if o.Baseline {
+	// A per-host baseline needs 2 GPUs on the host; with one GPU per host
+	// there is nothing inside a host to measure.
+	if o.Baseline && gpus >= 2 {
 		// Intra-node baselines separate a slow fabric from a slow host.
 		fmt.Fprintf(o.Log, "baseline all_reduce on each host\n")
 		base := make([]*v1alpha1.NCCLRun, len(hosts))

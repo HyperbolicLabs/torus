@@ -16,13 +16,18 @@ import (
 // Submission statuses.
 const (
 	StatusListed      = "listed"      // on the public list
+	StatusUnranked    = "unranked"    // not a comparable measurement; reachable by link only, with public notes
 	StatusQuarantined = "quarantined" // failed an auto-check; reachable by link only
 	StatusHidden      = "hidden"      // hidden by an operator; not served
 )
 
 // ValidStatus reports whether s is a known status.
 func ValidStatus(s string) bool {
-	return s == StatusListed || s == StatusQuarantined || s == StatusHidden
+	switch s {
+	case StatusListed, StatusUnranked, StatusQuarantined, StatusHidden:
+		return true
+	}
+	return false
 }
 
 // Errors returned by stores.
@@ -56,6 +61,8 @@ type Summary struct {
 // digest re-keyed by the server.
 type Result struct {
 	Summary
+	// Notes are the public reasons an unranked result is not listed.
+	Notes   []string
 	Payload json.RawMessage
 }
 
@@ -73,6 +80,27 @@ type NewSubmission struct {
 	Result
 	PayloadDigest string
 	Private       Private
+	// RulesVersion is the version of the server's rules that classified it.
+	RulesVersion int
+}
+
+// Classification is what the server's rules decide about a stored
+// document. Everything in it is derived from the payload.
+type Classification struct {
+	Status             string // listed, unranked or quarantined
+	SKU                string
+	GPUsPerNode        int
+	Nodes              int
+	AllReducePeakBusBW float64
+	Notes              []string // public
+	CheckFailures      []string // operator-only
+	RulesVersion       int
+}
+
+// Stored is a submission's id and stored document.
+type Stored struct {
+	ID      string
+	Payload []byte
 }
 
 // AdminRecord is the operator view of a submission.
@@ -80,6 +108,7 @@ type AdminRecord struct {
 	Result        // Payload is only set by AdminGet
 	PayloadDigest string
 	Private       Private // ManageTokenHash left empty
+	RulesVersion  int
 }
 
 // ListFilter selects listed submissions, newest first.
@@ -148,11 +177,29 @@ type Admin interface {
 	AdminDelete(ctx context.Context, id, actor, reason string) error
 }
 
+// Classifier lets the server reclassify stored submissions when its rules
+// change. Submissions an operator has acted on keep the operator's decision.
+type Classifier interface {
+	// Stale returns up to limit submissions with ids after afterID, in id
+	// order, that were classified by rules older than version and that no
+	// operator has acted on.
+	Stale(ctx context.Context, version int, afterID string, limit int) ([]Stored, error)
+	// Reclassify stores c for id if id is still stale for c.RulesVersion and
+	// no operator has acted on it; status changes are recorded in
+	// admin_actions as actor ActorRules. It reports the status before.
+	Reclassify(ctx context.Context, id string, c Classification) (before string, updated bool, err error)
+}
+
 // Store is implemented by Postgres and Memory.
 type Store interface {
 	Public
 	Admin
+	Classifier
 }
 
 // ActorOwner is the tombstone actor for deletions by the submitter.
 const ActorOwner = "owner"
+
+// ActorRules is the admin_actions actor for status changes made by the
+// server's rules when it reclassifies a stored submission.
+const ActorRules = "rules"

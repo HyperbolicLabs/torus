@@ -174,8 +174,8 @@ paths:
       security: []
       summary: Get one result
       description: |
-        Returns a result's card, including quarantined results (anyone holding
-        the ID can read them).
+        Returns a result with its submission document, including unranked and
+        quarantined results (anyone holding the ID can read them).
       parameters:
         - $ref: "#/components/parameters/ID"
       responses:
@@ -184,7 +184,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ResultCard"
+                $ref: "#/components/schemas/ResultDetail"
         "404":
           $ref: "#/components/responses/NotFound"
         "410":
@@ -339,11 +339,19 @@ components:
           description: A human-readable message.
     Status:
       type: string
-      enum: [listed, quarantined]
+      enum: [listed, unranked, quarantined]
       description: |
-        `listed`: on the public list. `quarantined`: reachable only by its
-        URL, held back pending automated or manual checks. More values may be
-        added; treat unknown values as not listed.
+        `listed`: on the public list. `unranked`: plausible, but not a
+        comparable interconnect measurement (for example one GPU, or a GPU
+        with no known bandwidth bound); reachable only by its URL, with
+        `notes` saying why. `quarantined`: reachable only by its URL; the data
+        failed a consistency or plausibility check. More values may be added;
+        treat unknown values as not listed.
+    Notes:
+      type: array
+      items:
+        type: string
+      description: Why an unranked result is not on the public list. Absent for other statuses.
     SubmissionCreated:
       type: object
       required: [id, url, status, manageToken]
@@ -353,13 +361,31 @@ components:
         url:
           type: string
           format: uri
-          description: The result's page. Unlisted while quarantined.
+          description: The result's page. Unlisted unless the status is `listed`.
         status:
           $ref: "#/components/schemas/Status"
+        notes:
+          $ref: "#/components/schemas/Notes"
         manageToken:
           type: string
           pattern: "^tmt_"
           description: Secret that authorizes `DELETE /v1/submissions/{id}`. Returned only once; store it if you may want to delete the result.
+    ResultDetail:
+      type: object
+      required: [id, submittedAt, status, submission]
+      properties:
+        id:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/Status"
+        notes:
+          $ref: "#/components/schemas/Notes"
+        submission:
+          type: object
+          description: The stored submission document (NCCLResult), redacted and with every digest re-keyed by the server. See docs/schema.md.
     ResultList:
       type: object
       required: [items, total]
