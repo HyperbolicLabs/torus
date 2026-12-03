@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	installCommand = "curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench"
+	installCommand = "curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench --ui"
 )
 
 var funcs = template.FuncMap{

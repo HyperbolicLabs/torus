@@ -1,7 +1,7 @@
 #!/bin/sh
 # torus installer.
 #
-#   curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench
+#   curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench --ui
 #
 # Downloads a pinned torus release, verifies its SHA-256 checksum (and its
 # Sigstore signature when cosign is installed), installs it to
