@@ -284,8 +284,9 @@ table.full td:first-child a { color: var(--fg); text-decoration-color: var(--acc
 /* end torus hero */
 
 /* docs page */
-.docs { max-width: 44rem; }
-.docs-head { padding: 2.5rem 0 1.5rem; border-bottom: 1px solid var(--line); }
+/* the docs read as one solid sheet over the dotted page */
+.docs { max-width: 48rem; margin: 2rem 0 1rem; padding: 0 2.5rem 2.5rem; background: var(--bg); border: 1px solid var(--line); }
+.docs-head { padding: 2.25rem 0 1.5rem; border-bottom: 1px solid var(--line); }
 .docs-head .label { margin: 0 0 .5rem; }
 .docs h1 { font-weight: 500; font-size: clamp(2rem, 6vw, 2.6rem); letter-spacing: -.035em; line-height: 1.1; margin: 0; }
 .docs .lede { color: var(--muted); font-size: 1.05rem; margin: .6rem 0 1.4rem; }
@@ -318,7 +319,8 @@ table.full td:first-child a { color: var(--fg); text-decoration-color: var(--acc
 .docs .pair dt { font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: .35rem; }
 .docs .pair dd { margin: 0; font-size: .9rem; line-height: 1.55; }
 @media (max-width: 40rem) {
-  .docs-head { padding-top: 1.75rem; }
+  .docs { margin-top: 1.25rem; padding: 0 1.1rem 1.75rem; }
+  .docs-head { padding-top: 1.5rem; }
   .docs .code { flex-direction: column; }
   .docs .code .copy { padding: .55rem 1rem; }
   .docs .pair { grid-template-columns: 1fr; }
