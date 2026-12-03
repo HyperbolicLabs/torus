@@ -212,7 +212,7 @@ func benchNCCL(ctx context.Context, args []string) error {
 	}
 	if !*doSubmit {
 		if !*jsonOut {
-			fmt.Fprintf(logw, "\nnot published. To publish this result:\n  torus submit %s\n", path)
+			fmt.Fprintf(logw, "\nnot published. To publish this result:\n  %s\n", submitHint(*endpoint, path))
 		}
 		return nil
 	}
@@ -315,6 +315,16 @@ func writeJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+// submitHint is the command that publishes a saved result later. It names
+// the endpoint when this run used a non-default one (install.sh sets it for
+// the run only), so the result goes to the same deployment.
+func submitHint(endpoint, path string) string {
+	if endpoint == defaultEndpoint {
+		return "torus submit " + path
+	}
+	return "torus submit --endpoint " + endpoint + " " + path
 }
 
 func envOr(k, def string) string {
