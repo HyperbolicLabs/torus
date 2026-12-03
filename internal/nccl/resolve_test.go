@@ -217,16 +217,20 @@ func TestCommand(t *testing.T) {
 }
 
 func TestWarmup(t *testing.T) {
+	zero, three := 0, 3
 	for _, tc := range []struct {
 		c    Config
 		want int
 	}{
-		{Config{Hosts: []string{"a"}}, warmupOneHost},
-		{Config{Hosts: []string{"a", "b"}}, warmupAcrossHost},
-		{Config{Hosts: []string{"a", "b"}, Warmup: 3}, 3},
+		{Config{Iters: 20, Hosts: []string{"a"}}, 5},
+		{Config{Iters: 20, Hosts: []string{"a", "b"}}, 10},
+		{Config{Iters: 100, Hosts: []string{"a", "b"}}, 50},
+		{Config{Iters: 1, Hosts: []string{"a"}}, 1},
+		{Config{Iters: 20, Hosts: []string{"a", "b"}, Warmup: &three}, 3},
+		{Config{Iters: 20, Hosts: []string{"a"}, Warmup: &zero}, 0},
 	} {
 		if got := tc.c.warmup(); got != tc.want {
-			t.Errorf("%+v: warmup %d, want %d", tc.c, got, tc.want)
+			t.Errorf("iters %d, %d hosts, set %v: warmup %d, want %d", tc.c.Iters, len(tc.c.Hosts), tc.c.Warmup, got, tc.want)
 		}
 	}
 }

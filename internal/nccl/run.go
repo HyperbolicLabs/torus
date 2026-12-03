@@ -34,32 +34,36 @@ type Config struct {
 	MaxBytes string
 	Iters    int
 	// Warmup is nccl-tests' -w: untimed iterations before each message
-	// size is timed. Zero picks a default for the run's size; see warmup.
-	Warmup int
+	// size is timed. Nil picks a default from Iters and the hosts; see
+	// DefaultWarmup.
+	Warmup *int
 	Stdout io.Writer // optional tee of raw output
 }
 
-// Warm-up defaults. nccl-tests' own is one iteration per size, which
-// leaves the first timed iterations paying for what the first use of a
-// size costs: NCCL connects peers lazily, per algorithm and protocol, and
-// across hosts that means network connections set up on demand. More
-// iterations let every rank finish that before timing starts. The cost is
-// small next to the timed iterations (Iters, 20 by default).
-const (
-	warmupOneHost    = 5
-	warmupAcrossHost = 10
-)
+// DefaultWarmup is the -w a run uses unless told otherwise: a quarter of
+// the timed iterations on one host, half across hosts, and at least one.
+//
+// nccl-tests' own default is one iteration per size. NCCL connects peers
+// lazily, per algorithm and protocol, and across hosts that means network
+// connections set up on first use; with many ranks, the first iterations
+// also absorb ranks arriving out of step. More warm-up lets every rank
+// settle before timing starts. nccl-tests warms up before both the
+// out-of-place and in-place measurement of every size, so the cost is the
+// same fraction of the timed work: a quarter more on one host, half more
+// across hosts (5 and 10 at the default 20 iterations).
+func DefaultWarmup(iters, hosts int) int {
+	if hosts > 1 {
+		return max(1, iters/2)
+	}
+	return max(1, iters/4)
+}
 
 // warmup is the -w a run uses.
 func (c Config) warmup() int {
-	switch {
-	case c.Warmup > 0:
-		return c.Warmup
-	case len(c.Hosts) > 1:
-		return warmupAcrossHost
-	default:
-		return warmupOneHost
+	if c.Warmup != nil {
+		return *c.Warmup
 	}
+	return DefaultWarmup(c.Iters, len(c.Hosts))
 }
 
 // Source records where the nccl-tests binaries came from. Results from the

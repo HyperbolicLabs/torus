@@ -29,3 +29,15 @@ func TestMergeVars(t *testing.T) {
 		t.Errorf("mergeVars(nil, nil) = %v, want nil", got)
 	}
 }
+
+// Baselines get --warmup only when the user set it; otherwise the remote
+// torus picks the same default the launching host would.
+func TestWarmupFlag(t *testing.T) {
+	zero := 0
+	if got := warmupFlag(nil); got != "" {
+		t.Errorf("unset: %q", got)
+	}
+	if got := warmupFlag(&zero); got != " --warmup 0" {
+		t.Errorf("zero: %q", got)
+	}
+}
