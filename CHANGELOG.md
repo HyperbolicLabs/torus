@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/HyperbolicLabs/torus/compare/v0.3.1...v0.4.0) (2026-12-03)
+
+
+### Features
+
+* **bench:** warm up each message size before timing it, more across hosts ([#37](https://github.com/HyperbolicLabs/torus/issues/37)) ([bc223cf](https://github.com/HyperbolicLabs/torus/commit/bc223cf773eaab823fbf7520cecf8da14bd11d08))
+
+
+### Bug Fixes
+
+* **bench:** scale warm-up with --iters, allow --warmup 0, forward it only when set ([#39](https://github.com/HyperbolicLabs/torus/issues/39)) ([337c772](https://github.com/HyperbolicLabs/torus/commit/337c7722d8bf1a966cf534f4144ec38dfc64794d))
+* **nccl:** pick nccl-tests by inspecting it and launch it the way it was built ([#34](https://github.com/HyperbolicLabs/torus/issues/34)) ([b38fd50](https://github.com/HyperbolicLabs/torus/commit/b38fd509f744ec6b88550597b2e19ad4a9eb185e))
+* normalize A100 SXM product names to A100-SXM ([#33](https://github.com/HyperbolicLabs/torus/issues/33)) ([0414f90](https://github.com/HyperbolicLabs/torus/commit/0414f90e4308579204bc15c67043bc2ee47b6914))
+* **server:** bound what one request can cost, and stop document copies granting control ([#36](https://github.com/HyperbolicLabs/torus/issues/36)) ([b016cdf](https://github.com/HyperbolicLabs/torus/commit/b016cdfe394fc3b8aa3a5e7f1d1894eaae1d7340))
+* **server:** finish the hardening from review: logs, upload budget, limits in the schema ([#38](https://github.com/HyperbolicLabs/torus/issues/38)) ([d062e56](https://github.com/HyperbolicLabs/torus/commit/d062e5648438435aae4ca4ce40034f08779d8673))
+
 ## [0.3.1](https://github.com/HyperbolicLabs/torus/compare/v0.3.0...v0.3.1) (2026-12-03)
 
 
