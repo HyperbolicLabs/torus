@@ -132,12 +132,15 @@ paths:
             example: H200-SXM
         - name: limit
           in: query
-          description: Maximum number of items to return.
+          description: >-
+            Maximum number of items to return. Anonymous reads return at most
+            10 newest results; `total` says how many match. Every result stays
+            reachable by its own URL.
           schema:
             type: integer
             minimum: 1
-            maximum: 200
-            default: 50
+            maximum: 10
+            default: 10
       responses:
         "200":
           description: OK.
@@ -344,12 +347,15 @@ components:
           description: Secret that authorizes `DELETE /v1/submissions/{id}`. Returned only once; store it if you may want to delete the result.
     ResultList:
       type: object
-      required: [items]
+      required: [items, total]
       properties:
         items:
           type: array
           items:
             $ref: "#/components/schemas/ResultCard"
+        total:
+          type: integer
+          description: Number of listed results matching the filter; may exceed the items returned.
     ResultCard:
       type: object
       description: A server-computed summary of one result. Summary numbers are recomputed from the submitted rows.

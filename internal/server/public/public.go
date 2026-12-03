@@ -31,9 +31,11 @@ import (
 
 const (
 	maxSubmissionBytes = 4 << 20
-	defaultListLimit   = 50
-	maxListLimit       = 200
-	manageTokenPrefix  = "tmt_"
+	// publicListLimit caps anonymous list reads, on the page and in the API
+	// alike. Every result stays reachable by its link; seeing the full list
+	// is what an account is for (see Config.SignupURL).
+	publicListLimit   = 10
+	manageTokenPrefix = "tmt_"
 )
 
 // Config configures the public handler.
@@ -43,8 +45,11 @@ type Config struct {
 	BaseURL string
 	// Pepper is the root key for every published digest. Required.
 	Pepper []byte
-	Logger *slog.Logger
-	Now    func() time.Time // for tests
+	// SignupURL is where the "see every result" call to action points. When
+	// empty, the page says accounts are coming soon.
+	SignupURL string
+	Logger    *slog.Logger
+	Now       func() time.Time // for tests
 }
 
 type handler struct {
@@ -233,14 +238,14 @@ func (h *handler) deleteSubmission(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
-	limit := defaultListLimit
+	limit := publicListLimit
 	if v := r.URL.Query().Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 {
 			httpx.WriteError(w, http.StatusBadRequest, "limit must be a positive integer")
 			return
 		}
-		limit = min(n, maxListLimit)
+		limit = min(n, publicListLimit)
 	}
 	list, err := h.st.List(r.Context(), store.ListFilter{SKU: r.URL.Query().Get("sku"), Limit: limit})
 	if err != nil {
@@ -263,8 +268,39 @@ func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
 			URL:                h.resultURL(r, s.ID),
 		})
 	}
+	total, err := h.listedTotal(r.Context(), r.URL.Query().Get("sku"))
+	if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
 	setPublicCaching(w)
-	httpx.WriteJSON(w, http.StatusOK, listResponse[ResultCard]{Items: items})
+	httpx.WriteJSON(w, http.StatusOK, resultList{Items: items, Total: total})
+}
+
+// resultList is a page of listed results. Total counts every listed result
+// matching the filter; anonymous reads return at most publicListLimit.
+type resultList struct {
+	Items []ResultCard `json:"items"`
+	Total int          `json:"total"`
+}
+
+// listedTotal counts listed results, for one SKU or all of them.
+func (h *handler) listedTotal(ctx context.Context, sku string) (int, error) {
+	skus, err := h.st.SKUs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return countListed(skus, sku), nil
+}
+
+func countListed(skus []store.SKUCount, sku string) int {
+	var n int
+	for _, c := range skus {
+		if sku == "" || c.SKU == sku {
+			n += c.Count
+		}
+	}
+	return n
 }
 
 // fetchResult loads a result and decodes its stored document.

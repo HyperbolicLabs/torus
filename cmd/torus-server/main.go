@@ -44,6 +44,7 @@ func run(log *slog.Logger, args []string) error {
 	adminAddr := fs.String("admin-addr", env("TORUS_ADMIN_ADDR", "127.0.0.1:9090"), "admin listen address (TORUS_ADMIN_ADDR)")
 	adminToken := fs.String("admin-token", env("TORUS_ADMIN_TOKEN", ""), "bearer token for the admin listener; required if it is not on loopback (TORUS_ADMIN_TOKEN)")
 	dbURL := fs.String("database-url", env("TORUS_DATABASE_URL", ""), "PostgreSQL URL (TORUS_DATABASE_URL, required)")
+	signupURL := fs.String("signup-url", env("TORUS_SIGNUP_URL", ""), "where the landing page's \"see every result\" button points (TORUS_SIGNUP_URL); empty shows \"accounts coming soon\"")
 	baseURL := fs.String("base-url", env("TORUS_BASE_URL", ""), "public base URL for result links, e.g. https://torus.hyperbolic.ai (TORUS_BASE_URL)")
 	pepper := fs.String("pepper", env("TORUS_PEPPER", ""), "root key for published digests (TORUS_PEPPER, required, secret)")
 	if err := fs.Parse(args); err != nil {
@@ -70,7 +71,7 @@ func run(log *slog.Logger, args []string) error {
 
 	servers := []*http.Server{
 		newServer(*publicAddr, httpx.Log(log, public.New(st, public.Config{
-			BaseURL: *baseURL, Pepper: []byte(*pepper), Logger: log,
+			BaseURL: *baseURL, SignupURL: *signupURL, Pepper: []byte(*pepper), Logger: log,
 		}))),
 		newServer(*adminAddr, httpx.Log(log.With("listener", "admin"), admin.New(st, admin.Config{
 			Token: *adminToken, Logger: log,

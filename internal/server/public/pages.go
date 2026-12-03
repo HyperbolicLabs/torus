@@ -17,7 +17,6 @@ import (
 
 const (
 	installCommand = "curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench"
-	indexLimit     = 25
 )
 
 var funcs = template.FuncMap{
@@ -43,11 +42,16 @@ func parsePage(name string) *template.Template {
 }
 
 type indexView struct {
-	Command  string
-	SKUs     []store.SKUCount
-	Selected string
-	Results  []store.Summary
+	Command   string
+	SKUs      []store.SKUCount
+	Selected  string
+	Results   []store.Summary
+	Total     int    // listed results matching the filter
+	SignupURL string // empty: accounts are not available yet
 }
+
+// Hidden is how many listed results the anonymous page leaves out.
+func (v indexView) Hidden() int { return v.Total - len(v.Results) }
 
 func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	sku := r.URL.Query().Get("sku")
@@ -56,7 +60,7 @@ func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 		h.pageError(w, r, err)
 		return
 	}
-	list, err := h.st.List(r.Context(), store.ListFilter{SKU: sku, Limit: indexLimit})
+	list, err := h.st.List(r.Context(), store.ListFilter{SKU: sku, Limit: publicListLimit})
 	if err != nil {
 		h.pageError(w, r, err)
 		return
@@ -64,6 +68,7 @@ func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	setPublicCaching(w)
 	h.render(w, r, indexTmpl, http.StatusOK, indexView{
 		Command: installCommand, SKUs: skus, Selected: sku, Results: list,
+		Total: countListed(skus, sku), SignupURL: h.cfg.SignupURL,
 	})
 }
 

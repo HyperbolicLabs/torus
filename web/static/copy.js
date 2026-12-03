@@ -10,3 +10,16 @@ document.querySelectorAll("button[data-copy]").forEach(function (b) {
     });
   });
 });
+
+// Back links return through history when the visitor came from this site's
+// list, so the filter and scroll position survive. Otherwise the href works.
+document.querySelectorAll("a[data-back]").forEach(function (a) {
+  a.addEventListener("click", function (e) {
+    var ref;
+    try { ref = new URL(document.referrer); } catch (_) { return; }
+    if (ref.origin === location.origin && ref.pathname === "/" && history.length > 1) {
+      e.preventDefault();
+      history.back();
+    }
+  });
+});

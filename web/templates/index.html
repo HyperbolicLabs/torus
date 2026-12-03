@@ -60,6 +60,12 @@
     </tbody>
   </table>
   </div>
+  {{if gt .Hidden 0}}
+  <div class="more">
+    <p>Showing {{len .Results}} of {{.Total}}{{if .Selected}} {{.Selected}}{{end}} results. A free account shows every result.</p>
+    {{if .SignupURL}}<a class="button" href="{{.SignupURL}}">Sign up to see all {{.Total}}</a>{{else}}<span class="button disabled" aria-disabled="true">Accounts coming soon</span>{{end}}
+  </div>
+  {{end}}
   {{else}}
   <p class="empty">No public results{{if .Selected}} for {{.Selected}}{{end}} yet. Run the command above to add the first.</p>
   {{end}}

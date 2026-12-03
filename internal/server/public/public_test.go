@@ -3,6 +3,7 @@ package public
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -340,5 +341,32 @@ func TestNCCLVariableAllowed(t *testing.T) {
 		if got := ncclVariableAllowed(name); got != want {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestPublicListCap(t *testing.T) {
+	f := newFixture(t)
+	const n = publicListLimit + 3
+	for i := range n {
+		f.submit(t, mutate(t, func(doc map[string]any) {
+			doc["metadata"].(map[string]any)["labels"] = map[string]any{"run": fmt.Sprint(i)}
+		}), http.StatusCreated)
+	}
+
+	rec := f.do("GET", "/v1/results?limit=200", nil)
+	var list struct {
+		Items []json.RawMessage `json:"items"`
+		Total int               `json:"total"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) != publicListLimit || list.Total != n {
+		t.Errorf("items=%d total=%d, want %d of %d", len(list.Items), list.Total, publicListLimit, n)
+	}
+
+	page := f.do("GET", "/", nil).Body.String()
+	if !strings.Contains(page, fmt.Sprintf("Showing %d of %d", publicListLimit, n)) || !strings.Contains(page, "Accounts coming soon") {
+		t.Error("landing page should show the cap and the account call to action")
 	}
 }
