@@ -34,6 +34,7 @@ var (
 	resultTmpl  = parsePage("result.html")
 	resultsTmpl = parsePage("results.html")
 	viewTmpl    = parsePage("view.html")
+	docsTmpl    = parsePage("docs.html")
 	errorTmpl   = parsePage("error.html")
 )
 
@@ -291,6 +292,13 @@ func memSize(n int64) string {
 // viewPage serves the shell that draws a shared result from the URL
 // fragment in the browser. The fragment never reaches the server, so the
 // response is the same for every link and can be cached.
+// docsPage documents the CLI, the API and self-hosting, with commands that
+// point at this deployment.
+func (h *handler) docsPage(w http.ResponseWriter, r *http.Request) {
+	setPublicCaching(w)
+	h.render(w, r, docsTmpl, http.StatusOK, struct{ Site string }{h.site})
+}
+
 func (h *handler) viewPage(w http.ResponseWriter, r *http.Request) {
 	setPublicCaching(w)
 	w.Header().Set("Referrer-Policy", "no-referrer")

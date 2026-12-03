@@ -1,0 +1,77 @@
+{{define "title"}}Docs · torus{{end}}
+
+{{define "head"}}{{end}}
+
+{{define "main"}}
+<article class="docs">
+  <h1>Docs</h1>
+  <p class="lede">torus runs NVIDIA nccl-tests on your GPU hosts and turns the output into a result you can keep, share as a link, or publish here.</p>
+
+  <nav class="toc" aria-label="On this page">
+    <a href="#run">Run</a><a href="#results">Your result</a><a href="#multi-node">Multi-node</a>
+    <a href="#data">What is sent</a><a href="#checks">Checks</a><a href="#api">API</a><a href="#self-host">Self-host</a>
+  </nav>
+
+  <h2 class="label" id="run">Run a benchmark</h2>
+  <p>On a Linux GPU host with the NVIDIA driver:</p>
+  <pre class="block"><code>curl -fsSL {{.Site}}<wbr>/install.sh | sh -s -- bench --ui</code></pre>
+  <p>The script installs the <code>torus</code> CLI to <code>~/.local/bin</code> (checksum-verified, and signature-verified when <code>cosign</code> is installed), then runs every collective (all_reduce, all_gather, reduce_scatter, alltoall, sendrecv) from 8&nbsp;B to 8&nbsp;GB.</p>
+  <dl class="opts">
+    <dt><code>--ui</code></dt><dd>Prints a link that draws the result on this site. The result is inside the link, after the <code>#</code>, so it is never uploaded.</dd>
+    <dt><code>--submit</code></dt><dd>Publishes the result here and prints its page.</dd>
+    <dt>neither</dt><dd>The result stays on your machine.</dd>
+  </dl>
+  <p>nccl-tests comes from, in order: <code>--nccl-tests-dir</code>, a build of the pinned version (needs the CUDA toolkit and NCCL headers), or a copy already installed under <code>/usr/local/nccl-tests</code> or on <code>PATH</code>.</p>
+
+  <h2 class="label" id="results">Your result</h2>
+  <p>Every run saves its result as JSON under <code>~/.cache/torus/results/</code> and prints the path. Later:</p>
+  <pre class="block"><code>torus submit RESULT.json    # publish it
+torus link RESULT.json      # print a view link for it</code></pre>
+  <p>Publishing saves a manage token to <code>~/.config/torus/receipts.jsonl</code>. To take a result down:</p>
+  <pre class="block"><code>curl -X DELETE -H "Authorization: Bearer TOKEN" {{.Site}}/v1/submissions/ID</code></pre>
+  <p>Other useful flags: <code>--ops all_reduce,alltoall</code>, <code>--min-bytes</code>/<code>--max-bytes</code>, <code>--iters</code>, <code>--label provider=acme</code>, <code>--json</code> (print the document), <code>-v</code> (raw nccl-tests output). Run <code>torus bench nccl -h</code> for all of them.</p>
+
+  <h2 class="label" id="multi-node">Multi-node</h2>
+  <pre class="block"><code>torus bench --hosts node-a,node-b --submit
+torus bench --hostfile hosts.txt --submit</code></pre>
+  <p>Run it from a host that can reach the others over SSH without a password; <code>--ssh-user</code>, <code>--ssh-port</code> and <code>--ssh-identity</code> override <code>~/.ssh/config</code>. torus copies itself to each host, runs an all_reduce baseline on each one, then runs the collectives across all of them with <code>mpirun</code>. That needs OpenMPI on the launching host and MPI-enabled nccl-tests at the same path on every host. An MPI hostfile written by a launcher (such as <code>/etc/mpi/hostfile</code>) is picked up automatically; <code>--single-node</code> ignores it.</p>
+
+  <h2 class="label" id="data">What is sent</h2>
+  <p>Only with <code>--submit</code> or <code>torus submit</code>:</p>
+  <ul>
+    <li>GPU model, count, memory and topology; RDMA NIC type and speed</li>
+    <li>driver, CUDA, NCCL and nccl-tests versions; OS, kernel, and whether it is a VM</li>
+    <li><code>NCCL_*</code> variables, with interface, address and host values redacted</li>
+    <li>CPU model and counts, and total memory. Omit them with <code>--no-cpu</code> and <code>--no-memory</code></li>
+    <li>the nccl-tests arguments and result tables, and your labels</li>
+  </ul>
+  <p>Never sent: hostnames, IP addresses, serial numbers, GPU UUIDs, MAC addresses, usernames or file paths. Hardware is identified by digests of those identifiers, which the server re-keys with a secret before storing, so the IDs you see here cannot be matched to a machine. <a href="https://github.com/HyperbolicLabs/torus/blob/main/docs/schema.md">Full format</a>.</p>
+
+  <h2 class="label" id="checks">Checks</h2>
+  <p>The server recomputes every peak from the raw tables. A result is listed publicly only if its GPU type is known, all hosts have the same GPUs, every number is finite, nccl-tests reported no wrong results, and no peak exceeds the intra-node bound for that GPU. Anything else is still published, but unlisted: reachable by its link, not shown in lists.</p>
+
+  <h2 class="label" id="api">API</h2>
+  <div class="table-wrap">
+  <table>
+    <tbody>
+      <tr><td class="mono">GET /v1/results</td><td>listed results; filters <code>sku</code>, <code>nodes</code>, <code>cpu</code>, <code>mem</code> (GiB), <code>sort=newest|busbw</code>, <code>limit</code> (≤ 10)</td></tr>
+      <tr><td class="mono">GET /v1/results/{id}</td><td>one result, with peaks per collective</td></tr>
+      <tr><td class="mono">GET /v1/results/{id}/raw</td><td>the submitted document</td></tr>
+      <tr><td class="mono">GET /v1/skus</td><td>GPU types with result counts</td></tr>
+      <tr><td class="mono">POST /v1/submissions</td><td>publish (what <code>--submit</code> calls)</td></tr>
+      <tr><td class="mono">DELETE /v1/submissions/{id}</td><td>remove, with the manage token</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Reads need no key and allow cross-origin requests. <a href="https://github.com/HyperbolicLabs/torus/blob/main/api/openapi.yaml">OpenAPI spec</a>.</p>
+
+  <h2 class="label" id="self-host">Self-host</h2>
+  <p>The server is one Go binary that needs PostgreSQL:</p>
+  <pre class="block"><code>docker run -p 8080:8080 \
+  -e TORUS_DATABASE_URL=postgres://… \
+  -e TORUS_PEPPER="$(openssl rand -base64 64)" \
+  -e TORUS_BASE_URL=https://bench.example.com \
+  ghcr.io/hyperboliclabs/torus-server</code></pre>
+  <p>Keep the pepper secret and stable: changing it changes every published hardware ID. Migrations run on start. An admin API for reviewing and hiding results listens on <code>127.0.0.1:9090</code> (set <code>TORUS_ADMIN_TOKEN</code> to listen elsewhere). Point the CLI at your server with <code>--endpoint</code> or <code>TORUS_ENDPOINT</code>; your <code>/install.sh</code> does that for you. Rate limiting and caching belong in front of the server: it sends standard <code>Cache-Control</code> headers.</p>
+</article>
+{{end}}

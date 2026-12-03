@@ -429,3 +429,20 @@ func TestInstallPointsAtThisSite(t *testing.T) {
 		t.Error("install.sh must not take its site from the Host header")
 	}
 }
+
+func TestDocsPage(t *testing.T) {
+	f := newFixture(t)
+	rec := f.do("GET", "/docs", nil, "Host", "evil.example")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /docs = %d", rec.Code)
+	}
+	b := rec.Body.String()
+	for _, want := range []string{"curl -fsSL " + baseURL + "<wbr>/install.sh | sh -s -- bench --ui", `id="self-host"`, "/v1/results"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("docs page lacks %q", want)
+		}
+	}
+	if strings.Contains(b, "evil.example") {
+		t.Error("docs commands must not take their site from the Host header")
+	}
+}

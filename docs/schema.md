@@ -112,9 +112,9 @@ deployments cannot be linked. A self-hosted server uses its own secrets.
 - usernames, file paths, process lists, or any environment variable other
   than `NCCL_*`
 
-The service does see the IP address a submission comes from, as any web
-server does. It is used for rate limiting and is stored only as a hash, never
-published.
+The service sees the IP address a submission comes from, as any web server
+does. torus-server does not store it; rate limiting belongs to whatever runs
+in front of the server.
 
 ## Versioning
 
