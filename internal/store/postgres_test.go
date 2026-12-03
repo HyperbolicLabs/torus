@@ -71,6 +71,14 @@ func sub(id, digest, status string, at time.Time, peak float64) *NewSubmission {
 	}
 }
 
+func unranked(id, digest string, at time.Time) *NewSubmission {
+	s := sub(id, digest, StatusUnranked, at, 0)
+	s.SKU, s.GPUsPerNode = "H200-PCIe", 1
+	s.Notes = []string{"One GPU has no interconnect to measure."}
+	s.Private.CheckFailures = nil
+	return s
+}
+
 func TestPostgres(t *testing.T) {
 	p := openTestPostgres(t)
 	ctx := context.Background()
@@ -80,6 +88,7 @@ func TestPostgres(t *testing.T) {
 		sub("a", "d1", StatusListed, t0, 400),
 		sub("b", "d2", StatusListed, t0.Add(time.Minute), 470),
 		sub("q", "d3", StatusQuarantined, t0.Add(2*time.Minute), 900),
+		unranked("u", "d4", t0.Add(3*time.Minute)),
 	} {
 		if _, _, created, err := p.Create(ctx, s); err != nil || !created {
 			t.Fatalf("create %s: created=%v err=%v", s.ID, created, err)
@@ -123,6 +132,14 @@ func TestPostgres(t *testing.T) {
 	le, total, err := p.Rank(ctx, "H200-SXM", 1, 470, "b")
 	if err != nil || le != 1 || total != 1 {
 		t.Errorf("rank: %d/%d %v", le, total, err)
+	}
+
+	u, err := p.Get(ctx, "u")
+	if err != nil || u.Status != StatusUnranked || len(u.Notes) != 1 || u.Notes[0] != "One GPU has no interconnect to measure." {
+		t.Fatalf("get unranked: %+v %v", u, err)
+	}
+	if l, _ := p.List(ctx, ListFilter{SKU: "H200-PCIe", Limit: 10}); l.Total != 0 {
+		t.Errorf("unranked result listed: %+v", l)
 	}
 
 	r, err := p.Get(ctx, "q")
@@ -173,10 +190,70 @@ func TestPostgres(t *testing.T) {
 	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM admin_actions WHERE actor = 'alice'`).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}
-	if privRows != 1 || actions != 2 {
-		t.Errorf("private rows = %d (want 1), admin actions = %d (want 2)", privRows, actions)
+	if privRows != 2 || actions != 2 { // b (hidden) and u (unranked) remain
+		t.Errorf("private rows = %d (want 2), admin actions = %d (want 2)", privRows, actions)
 	}
 	if _, _, _, err := p.Create(ctx, sub("bad", "d9", "weird", t0, 0)); err == nil {
 		t.Error("status CHECK constraint not enforced")
+	}
+}
+
+func TestPostgresReclassify(t *testing.T) {
+	p := openTestPostgres(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	for _, s := range []*NewSubmission{
+		sub("old", "r1", StatusListed, t0, 900),
+		sub("kept", "r2", StatusListed, t0, 900),
+		sub("cur", "r3", StatusListed, t0, 470),
+	} {
+		if s.ID == "cur" {
+			s.RulesVersion = 1
+		}
+		if _, _, _, err := p.Create(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.SetStatus(ctx, "kept", StatusListed, "alice", "reviewed"); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := p.Stale(ctx, 1, "", 10)
+	if err != nil || len(stale) != 1 || stale[0].ID != "old" || len(stale[0].Payload) == 0 {
+		t.Fatalf("stale: %+v %v", stale, err)
+	}
+	if s, _ := p.Stale(ctx, 1, "old", 10); len(s) != 0 {
+		t.Errorf("stale after old: %+v", s)
+	}
+	c := Classification{Status: StatusUnranked, SKU: "H200-PCIe", GPUsPerNode: 1, Nodes: 1,
+		Notes: []string{"One GPU has no interconnect to measure."}, CheckFailures: []string{}, RulesVersion: 1}
+	before, updated, err := p.Reclassify(ctx, "old", c)
+	if err != nil || !updated || before != StatusListed {
+		t.Fatalf("reclassify: %q %v %v", before, updated, err)
+	}
+	if _, updated, _ := p.Reclassify(ctx, "old", c); updated {
+		t.Error("reclassified twice at one version")
+	}
+	if _, updated, _ := p.Reclassify(ctx, "kept", c); updated {
+		t.Error("overwrote an operator's decision")
+	}
+	r, err := p.AdminGet(ctx, "old")
+	if err != nil || r.Status != StatusUnranked || r.SKU != "H200-PCIe" || r.AllReducePeakBusBW != 0 ||
+		len(r.Notes) != 1 || len(r.Private.CheckFailures) != 0 || r.RulesVersion != 1 {
+		t.Errorf("after reclassify: %+v %v", r, err)
+	}
+	var rulesActions int
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM admin_actions WHERE actor = $1 AND submission_id = 'old'
+		AND action = 'status:unranked' AND reason = 'reclassified by rules v1 from listed'`,
+		ActorRules).Scan(&rulesActions); err != nil || rulesActions != 1 {
+		t.Errorf("rules actions = %d, %v", rulesActions, err)
+	}
+	// The rules' own action doesn't count as an operator's: a later
+	// version can reclassify again.
+	c.RulesVersion = 2
+	if s, _ := p.Stale(ctx, 2, "", 10); len(s) != 2 {
+		t.Errorf("stale at v2: %+v", s)
+	}
+	if _, updated, err := p.Reclassify(ctx, "old", c); err != nil || !updated {
+		t.Errorf("v2 reclassify: %v %v", updated, err)
 	}
 }

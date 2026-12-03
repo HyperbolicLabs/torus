@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/HyperbolicLabs/torus/internal/store"
+	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 
 const baseURL = "https://torus.example"
@@ -181,7 +182,7 @@ func TestPercentile(t *testing.T) {
 	first := f.submit(t, golden(t), http.StatusCreated)
 	f.now = f.now.Add(time.Minute)
 	// A slower second result on the same SKU.
-	second := f.submit(t, scaleBusBW(t, "all_reduce", 0.5), http.StatusCreated)
+	second := f.submit(t, scaleSpeed(t, "all_reduce", 0.5), http.StatusCreated)
 	if body := f.do("GET", "/r/"+first.ID, nil).Body.String(); !strings.Contains(body, "at or above 100% of 1 other public H200-SXM result on 1 node") {
 		t.Errorf("first: compare line missing:\n%s", body)
 	}
@@ -190,26 +191,26 @@ func TestPercentile(t *testing.T) {
 	}
 }
 
-func scaleBusBW(t *testing.T, op string, factor float64) []byte {
-	return mutate(t, func(doc map[string]any) {
-		for _, run := range doc["runs"].([]any) {
-			run := run.(map[string]any)
-			if run["op"] != op {
-				continue
-			}
-			for _, row := range run["rows"].([]any) {
-				for _, k := range []string{"outOfPlace", "inPlace"} {
-					st := row.(map[string]any)[k].(map[string]any)
-					st["busBwGBps"] = st["busBwGBps"].(float64) * factor
-				}
-			}
+// scaleSpeed makes op's runs k times faster and reprints them as
+// nccl-tests would: a consistent result from a faster machine.
+func scaleSpeed(t *testing.T, op string, k float64) []byte {
+	s := loadPayload(t, "h200-sxm-8gpu.json")
+	eachStat(s, func(r *v1alpha1.NCCLRun, size int64, st *v1alpha1.NCCLStat) {
+		if r.Op == op {
+			st.TimeUS /= k
+			reprint(r.Op, r.Ranks, size, st)
 		}
 	})
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func TestQuarantineInflatedBusBW(t *testing.T) {
 	f := newFixture(t)
-	r := f.submit(t, scaleBusBW(t, "all_reduce", 2), http.StatusCreated)
+	r := f.submit(t, scaleSpeed(t, "all_reduce", 2), http.StatusCreated)
 	if r.Status != store.StatusQuarantined {
 		t.Fatalf("status = %q, want quarantined", r.Status)
 	}
@@ -228,6 +229,59 @@ func TestQuarantineInflatedBusBW(t *testing.T) {
 	fails := f.mem.Submissions()[0].Private.CheckFailures
 	if len(fails) != 1 || !strings.Contains(fails[0], "exceeds 480 GB/s bound") {
 		t.Errorf("check failures = %q", fails)
+	}
+}
+
+// A one-GPU result is stored, reachable by link and explains itself, but
+// stays off every public list.
+func TestSubmitSingleGPUUnranked(t *testing.T) {
+	f := newFixture(t)
+	body, err := json.Marshal(singleGPU(t, "H200-PCIe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := f.submit(t, body, http.StatusCreated)
+	if r.Status != store.StatusUnranked || !hasPrefix(r.Notes, "One GPU has no interconnect") {
+		t.Fatalf("submit: status %q, notes %q", r.Status, r.Notes)
+	}
+	for _, path := range []string{"/v1/results", "/v1/skus", "/", "/results"} {
+		if b := f.do("GET", path, nil).Body.String(); strings.Contains(b, r.ID) || strings.Contains(b, "H200-PCIe") {
+			t.Errorf("%s lists the unranked result", path)
+		}
+	}
+	rec := f.do("GET", "/r/"+r.ID, nil)
+	if page := rec.Body.String(); rec.Code != 200 || !strings.Contains(page, "Unranked") || !strings.Contains(page, "One GPU has no interconnect to measure.") {
+		t.Fatalf("result page %d:\n%s", rec.Code, page)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q", got)
+	}
+	var d ResultDetail
+	if err := json.Unmarshal(f.do("GET", "/v1/results/"+r.ID, nil).Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Status != store.StatusUnranked || !hasPrefix(d.Notes, "One GPU") {
+		t.Errorf("detail: status %q, notes %q", d.Status, d.Notes)
+	}
+	// Resubmitting the same document keeps its status and notes.
+	if again := f.submit(t, body, http.StatusOK); again.ID != r.ID || again.Status != store.StatusUnranked || len(again.Notes) == 0 {
+		t.Errorf("resubmit: %+v", again)
+	}
+}
+
+// The real 2-node result lists, headlined by its fabric all_reduce.
+func TestSubmitMultiNodeListed(t *testing.T) {
+	f := newFixture(t)
+	b, err := os.ReadFile("../../../testdata/payloads/h200-sxm-2x8gpu.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := f.submit(t, b, http.StatusCreated)
+	if r.Status != store.StatusListed || len(r.Notes) > 0 {
+		t.Fatalf("status %q, notes %q", r.Status, r.Notes)
+	}
+	if list := f.do("GET", "/v1/results", nil).Body.String(); !strings.Contains(list, r.ID) || !strings.Contains(list, `"nodes":2`) {
+		t.Errorf("list: %s", list)
 	}
 }
 

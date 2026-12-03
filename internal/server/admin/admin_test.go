@@ -91,6 +91,15 @@ func TestAdmin(t *testing.T) {
 	}
 }
 
+func TestAdminReservedActors(t *testing.T) {
+	h := New(seed(t), Config{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	for _, op := range []string{store.ActorRules, store.ActorOwner} {
+		if rec := do(h, "GET", "/admin/v1/submissions", "", "X-Torus-Operator", op); rec.Code != 400 {
+			t.Errorf("operator %q: %d", op, rec.Code)
+		}
+	}
+}
+
 func TestAdminToken(t *testing.T) {
 	h := New(seed(t), Config{Token: "s3cret", Logger: quiet})
 	if rec := do(h, "GET", "/admin/v1/submissions", "", "X-Torus-Operator", "a"); rec.Code != 401 {

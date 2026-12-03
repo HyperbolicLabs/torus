@@ -111,6 +111,8 @@ type submitResponse struct {
 	ID     string `json:"id"`
 	URL    string `json:"url"`
 	Status string `json:"status"`
+	// Notes say why an unranked result is not on the public list.
+	Notes []string `json:"notes,omitempty"`
 	// ManageToken deletes the submission (DELETE /v1/submissions/{id}).
 	// It is shown once; the server keeps only its hash.
 	ManageToken string `json:"manageToken"`
@@ -137,10 +139,12 @@ type ResultCard struct {
 // digests re-keyed) limited to the fields this server's schema knows; /raw
 // serves the whole stored document.
 type ResultDetail struct {
-	ID          string               `json:"id"`
-	SubmittedAt time.Time            `json:"submittedAt"`
-	Status      string               `json:"status"`
-	Submission  *v1alpha1.Submission `json:"submission"`
+	ID          string    `json:"id"`
+	SubmittedAt time.Time `json:"submittedAt"`
+	Status      string    `json:"status"`
+	// Notes say why an unranked result is not on the public list.
+	Notes      []string             `json:"notes,omitempty"`
+	Submission *v1alpha1.Submission `json:"submission"`
 }
 
 type skuItem struct {
@@ -175,7 +179,11 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
-	a := analyze(&sub)
+	a, err := classify(payload)
+	if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
 	token := newManageToken()
 	bodySum := sha256.Sum256(body)
 	now := h.cfg.Now().UTC()
@@ -185,7 +193,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 			Summary: store.Summary{
 				ID:                 newID(),
 				ReceivedAt:         now,
-				Status:             store.StatusListed,
+				Status:             a.Status,
 				SKU:                a.SKU,
 				GPUsPerNode:        a.GPUsPerNode,
 				Nodes:              a.Nodes,
@@ -194,6 +202,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 				Driver:             sub.Env.Driver,
 				AllReducePeakBusBW: a.AllReducePeak,
 			},
+			Notes:   a.Notes,
 			Payload: payload,
 		},
 		PayloadDigest: "sha256:" + hex.EncodeToString(bodySum[:]),
@@ -202,6 +211,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 			CheckFailures:   a.Reasons,
 			PrivateDigests:  privDigests,
 		},
+		RulesVersion: rulesVersion,
 	}
 	if sub.Fabric != nil && sub.Fabric.Digest != "" {
 		ns.FabricDigest = h.keys.public("f", sub.Fabric.Digest)
@@ -213,21 +223,18 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 	if m := sub.Hosts[0].Memory; m != nil {
 		ns.MemoryBytes = m.TotalBytes
 	}
-	if len(a.Reasons) > 0 {
-		ns.Status = store.StatusQuarantined
-	}
 	id, status, created, err := h.st.Create(r.Context(), ns)
 	if err != nil {
 		h.serverError(w, r, err)
 		return
 	}
 	h.log.Info("submission", "id", id, "status", status, "created", created, "sku", ns.SKU,
-		"nodes", ns.Nodes, "check_failures", a.Reasons)
+		"nodes", ns.Nodes, "check_failures", a.Reasons, "notes", a.Notes)
 	code := http.StatusCreated
 	if !created {
 		code = http.StatusOK // identical document: same id, fresh manage token
 	}
-	httpx.WriteJSON(w, code, submitResponse{ID: id, URL: h.resultURL(r, id), Status: status, ManageToken: token})
+	httpx.WriteJSON(w, code, submitResponse{ID: id, URL: h.resultURL(r, id), Status: status, Notes: notesFor(status, a), ManageToken: token})
 }
 
 func (h *handler) deleteSubmission(w http.ResponseWriter, r *http.Request) {
@@ -328,6 +335,7 @@ func (h *handler) getResult(w http.ResponseWriter, r *http.Request) {
 		ID:          res.ID,
 		SubmittedAt: res.ReceivedAt.UTC(),
 		Status:      res.Status,
+		Notes:       res.Notes,
 		Submission:  sub,
 	})
 }
@@ -409,6 +417,15 @@ func (h *handler) resultURL(r *http.Request, id string) string {
 func (h *handler) serverError(w http.ResponseWriter, r *http.Request, err error) {
 	h.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	httpx.WriteError(w, http.StatusInternalServerError, "internal error")
+}
+
+// notesFor returns a's public notes when the stored status is unranked. A
+// resubmitted document keeps the status it was stored with.
+func notesFor(status string, a analysis) []string {
+	if status != store.StatusUnranked {
+		return nil
+	}
+	return a.Notes
 }
 
 // setPublicCaching is for listed results, lists and the landing page.

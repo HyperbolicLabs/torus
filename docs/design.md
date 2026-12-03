@@ -178,8 +178,29 @@ rejected):
   trusted
 - dedupe on payload digest; repeated hosts are visible through host digests
 
-Results that fail a check are stored as **quarantined**: reachable by their
-link, never listed. Operators review them through the admin API.
+The server classifies every submission with a list of rules
+(`internal/server/public/rules.go`), each reporting findings of one of two
+severities:
+
+- **unranked**: the data is plausible but not a comparable interconnect
+  measurement: one GPU, a SKU with no known bandwidth bound, a run with
+  nccl-tests' correctness check off, or no all_reduce across every GPU.
+  Reachable by link, never listed; the page and API say why (`notes`).
+- **quarantined**: the data contradicts itself or physics: rows that break
+  nccl-tests' own arithmetic (algbw = size/time, busbw = algbw × the op's
+  factor for the run's ranks), ranks that don't match the hosts, busbw over
+  the SKU's intra-node bound, or wrong results. Reachable by link, never
+  listed; operators review the reasons through the admin API.
+
+Quarantine outranks unranked. A new rule is one function and a test.
+
+Verdicts are a function of the stored document, and each row records the
+`rules_version` that produced it. When a change can alter a verdict, bump
+`rulesVersion`: every server reclassifies older rows at startup and every 10
+minutes (so rows written by old replicas during a rolling deploy are caught),
+logging each status change to `admin_actions` as actor `rules` with the
+previous status. Payloads are never modified, and a submission an operator
+has acted on keeps the operator's decision.
 
 **Headline numbers per SKU** use the median of verified results (falling back
 to registered), and only `ncclTestsSource: pinned` runs, so binaries built
@@ -200,7 +221,7 @@ one host can't flood the list.
 
 - `POST /v1/submissions` (signed, idempotent on payload digest) →
   `{id, url, status}`. Anonymous submissions get `201` with their private URL, a
-  status (`listed` or `quarantined`) and a one-time manage token for deletion.
+  status (`listed`, `unranked` or `quarantined`) and a one-time manage token for deletion.
 - `GET /v1/results?sku=&op=&nodes=&trust=&sort=`, `GET /v1/results/{id}[/raw]`
 - `GET /v1/hosts/{id}[/timeline|/lineage]`,
   `GET /v1/components/{id}/timeline`, `GET /v1/fabrics/{id}`

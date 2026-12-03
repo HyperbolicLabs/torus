@@ -21,7 +21,9 @@ import (
 type Response struct {
 	ID     string `json:"id"`
 	URL    string `json:"url"`
-	Status string `json:"status"` // listed, quarantined; may grow
+	Status string `json:"status"` // listed, unranked, quarantined; may grow
+	// Notes say why an unranked result is not on the public list.
+	Notes []string `json:"notes,omitempty"`
 	// ManageToken is returned once and lets the submitter delete the
 	// result later without an account.
 	ManageToken string `json:"manageToken,omitempty"`

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/HyperbolicLabs/torus/internal/store"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 
@@ -120,45 +121,43 @@ var skuRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 type analysis struct {
 	SKU                string
 	GPUsPerNode, Nodes int
-	AllReducePeak      float64 // GB/s; 0 when there is no all_reduce run
-	// Reasons lists failed auto-checks. Any reason quarantines the result.
+	AllReducePeak      float64 // GB/s; 0 when there is no headline all_reduce
+	Status             string  // store.StatusListed, StatusUnranked or StatusQuarantined
+	// Notes are the public reasons a result is unranked.
+	Notes []string
+	// Reasons are the failed checks that quarantine a result; operator-only.
 	Reasons []string
 }
 
-// analyze recomputes summaries from rows and runs the public auto-checks.
-// It never trusts client-side summaries such as peakBusBwGBps.
+// analyze runs the rules (rules.go) and recomputes the headline from rows.
 func analyze(s *v1alpha1.Submission) analysis {
-	a := analysis{
-		SKU:         s.Hosts[0].GPUs[0].SKU,
-		GPUsPerNode: len(s.Hosts[0].GPUs),
-		Nodes:       len(s.Hosts),
+	h := shape{
+		sku:         s.Hosts[0].GPUs[0].SKU,
+		gpusPerNode: len(s.Hosts[0].GPUs),
+		nodes:       len(s.Hosts),
 	}
-	if !skuRE.MatchString(a.SKU) {
-		a.Reasons = append(a.Reasons, "invalid sku")
-		a.SKU = "UNKNOWN"
-	}
-	if mixedSKUs(s) {
-		a.Reasons = append(a.Reasons, "mixed GPU SKUs")
-	}
-	bound, hasBound := intraNodeBusBW[a.SKU]
-	scope := headlineScope(a.Nodes)
-	for _, r := range s.Runs {
-		p := peakOf(r)
-		if math.IsNaN(p.BusBW) || math.IsInf(p.BusBW, 0) {
-			a.Reasons = append(a.Reasons, fmt.Sprintf("%s: non-finite busbw", r.Op))
-			continue
-		}
-		if hasBound && p.BusBW > bound*busBWTolerance {
-			a.Reasons = append(a.Reasons, fmt.Sprintf("%s: peak busbw %.1f GB/s exceeds %.0f GB/s bound for %s",
-				r.Op, p.BusBW, bound, a.SKU))
-		}
-		for _, row := range r.Rows {
-			if row.OutOfPlace.Wrong > 0 || row.InPlace.Wrong > 0 {
-				a.Reasons = append(a.Reasons, fmt.Sprintf("%s: nccl-tests reported wrong results", r.Op))
-				break
+	a := analysis{SKU: h.sku, GPUsPerNode: h.gpusPerNode, Nodes: h.nodes, Status: store.StatusListed}
+	for _, rule := range rules {
+		for _, f := range rule(s, h) {
+			switch f.sev {
+			case sevQuarantine:
+				a.Reasons = append(a.Reasons, f.msg)
+			case sevUnranked:
+				a.Notes = append(a.Notes, f.msg)
 			}
 		}
-		if r.Op == "all_reduce" && runScope(r) == scope && p.BusBW > a.AllReducePeak {
+	}
+	switch {
+	case len(a.Reasons) > 0:
+		a.Status = store.StatusQuarantined
+	case len(a.Notes) > 0:
+		a.Status = store.StatusUnranked
+	}
+	if !skuRE.MatchString(a.SKU) {
+		a.SKU = "UNKNOWN"
+	}
+	if r := headlineRun(s, h); r != nil {
+		if p := peakOf(*r); !math.IsNaN(p.BusBW) && !math.IsInf(p.BusBW, 0) {
 			a.AllReducePeak = p.BusBW
 		}
 	}
