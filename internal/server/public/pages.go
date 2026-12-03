@@ -303,6 +303,15 @@ func staticHandler(fsys fs.FS) http.Handler {
 	})
 }
 
+// faviconICO answers the browsers and crawlers that fetch /favicon.ico
+// without reading the page's icon links. The URL is unversioned, so the
+// cache is a day rather than forever.
+func faviconICO(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/x-icon")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	http.ServeFileFS(w, r, web.Static, "favicon.ico")
+}
+
 func humanBytes(n int64) string {
 	const unit = 1024
 	if n < unit {

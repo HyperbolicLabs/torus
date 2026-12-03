@@ -98,6 +98,7 @@ func New(st store.Public, cfg Config) http.Handler {
 	mux.HandleFunc("GET /docs", h.docsPage)
 	mux.HandleFunc("GET /{$}", h.indexPage)
 	mux.Handle("GET /static/", staticHandler(web.Static))
+	mux.HandleFunc("GET /favicon.ico", faviconICO)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /readyz", h.readyz)
 	return securityHeaders(mux)

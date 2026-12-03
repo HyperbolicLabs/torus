@@ -473,3 +473,35 @@ func TestVersionedAssets(t *testing.T) {
 		t.Error("an unknown asset must fail template rendering")
 	}
 }
+
+func TestFavicon(t *testing.T) {
+	f := newFixture(t)
+	page := f.do("GET", "/", nil).Body.String()
+	for _, tc := range []struct{ rel, name, ctype string }{
+		{"icon", "favicon.svg", "image/svg+xml"},
+		{"icon", "favicon-32.png", "image/png"},
+		{"apple-touch-icon", "apple-touch-icon.png", "image/png"},
+	} {
+		url, err := asset(tc.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(page, `<link rel="`+tc.rel+`" href="`+url+`"`) {
+			t.Errorf("layout does not link %s as %s", url, tc.rel)
+		}
+		rec := f.do("GET", url, nil)
+		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), tc.ctype) {
+			t.Errorf("GET %s = %d %q, want 200 %s", url, rec.Code, rec.Header().Get("Content-Type"), tc.ctype)
+		}
+		if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
+			t.Errorf("%s Cache-Control = %q, want immutable", url, got)
+		}
+	}
+	rec := f.do("GET", "/favicon.ico", nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/x-icon" || rec.Body.Len() == 0 {
+		t.Fatalf("GET /favicon.ico = %d %q (%d bytes)", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Len())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=86400" {
+		t.Errorf("/favicon.ico Cache-Control = %q", got)
+	}
+}
