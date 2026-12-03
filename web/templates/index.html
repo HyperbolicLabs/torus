@@ -1,0 +1,74 @@
+{{define "title"}}torus · open GPU benchmarks{{end}}
+
+{{define "main"}}
+<section class="hero">
+  {{template "torus"}}
+  <h1 class="pitch">Open GPU benchmarks. One command.</h1>
+  <p class="sub">Runs NVIDIA nccl-tests on your GPU host and gives you a result page right away.</p>
+  <div class="cmd">
+    <p class="label">Run on a GPU host</p>
+    <div class="cmd-row">
+      <pre><code id="cmd">{{.Command}}</code></pre>
+      <button type="button" class="copy" data-copy="#cmd" hidden>Copy</button>
+    </div>
+  </div>
+</section>
+
+<section class="math" aria-labelledby="math-h">
+  <h2 class="label" id="math-h">Bus bandwidth</h2>
+  <math display="block" aria-label="busbw equals algbw times 2 times n minus 1 over n">
+    <mrow>
+      <mi>busbw</mi><mo>=</mo><mi>algbw</mi><mo>·</mo>
+      <mfrac>
+        <mrow><mn>2</mn><mo stretchy="false">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo></mrow>
+        <mi>n</mi>
+      </mfrac>
+    </mrow>
+  </math>
+  <p class="caption">For all_reduce across <var>n</var> GPUs, each GPU moves 2(n−1)/n of the buffer, so bus bandwidth is comparable to link speed at any GPU count.</p>
+</section>
+
+<section id="results" aria-labelledby="results-h">
+  <h2 class="label" id="results-h">Latest public results</h2>
+  <nav class="skus" aria-label="Filter by SKU">
+    <a href="/#results"{{if not .Selected}} aria-current="page"{{end}}>All</a>
+    {{- $sel := .Selected}}
+    {{- range .SKUs}}
+    <a href="/?sku={{.SKU}}#results"{{if eq .SKU $sel}} aria-current="page"{{end}}>{{.SKU}} <span class="n">{{.Count}}</span></a>
+    {{- end}}
+  </nav>
+  {{if .Results}}
+  <div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th scope="col">SKU</th><th scope="col">GPUs × nodes</th>
+      <th scope="col" class="num">all_reduce peak busbw <span class="unit">GB/s</span></th>
+      <th scope="col">NCCL</th><th scope="col">Driver</th><th scope="col">Date</th><th scope="col"><span class="sr">Link</span></th>
+    </tr></thead>
+    <tbody>
+    {{range .Results}}
+    <tr>
+      <td>{{.SKU}}</td>
+      <td>{{.GPUsPerNode}} × {{.Nodes}}</td>
+      <td class="num mono">{{gbps .AllReducePeakBusBW}}</td>
+      <td class="mono">{{.NCCLVersion}}</td>
+      <td class="mono">{{.Driver}}</td>
+      <td class="mono"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{date .ReceivedAt}}</time></td>
+      <td><a href="/r/{{.ID}}">View<span class="sr"> {{.SKU}} result from {{date .ReceivedAt}}</span></a></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if gt .Hidden 0}}
+  <div class="more">
+    <p>Showing {{len .Results}} of {{.Total}}{{if .Selected}} {{.Selected}}{{end}} results. A free account shows every result.</p>
+    {{if .SignupURL}}<a class="button" href="{{.SignupURL}}">Sign up to see all {{.Total}}</a>{{else}}<span class="button disabled" aria-disabled="true">Accounts coming soon</span>{{end}}
+  </div>
+  {{end}}
+  {{else}}
+  <p class="empty">No public results{{if .Selected}} for {{.Selected}}{{end}} yet. Run the command above to add the first.</p>
+  {{end}}
+  <p class="api">JSON: <a href="/v1/results{{if .Selected}}?sku={{.Selected}}{{end}}">/v1/results</a> · <a href="/v1/skus">/v1/skus</a></p>
+</section>
+{{end}}

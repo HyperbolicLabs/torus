@@ -1,6 +1,6 @@
 # torus
 
-Open GPU interconnect benchmarks. One command runs NVIDIA
+Open GPU benchmarks. One command runs NVIDIA
 [nccl-tests](https://github.com/NVIDIA/nccl-tests) on your GPU host and
 shares the result on a public, per-SKU leaderboard.
 
@@ -68,6 +68,22 @@ hash of the network prefix, for rate limiting. See
 make test
 make build-linux    # static linux/amd64 and linux/arm64 binaries in bin/
 ```
+
+## Running the results server
+
+`torus-server` serves the API, the result pages and `install.sh`. It needs
+PostgreSQL and applies its own migrations at startup.
+
+```sh
+docker run -d --name torus-pg -e POSTGRES_PASSWORD=torus -p 5432:5432 postgres:16
+TORUS_DATABASE_URL='postgres://postgres:torus@localhost:5432/postgres?sslmode=disable' \
+TORUS_PEPPER=dev-only-pepper \
+go run ./cmd/torus-server --base-url http://localhost:8080
+curl -X POST --data-binary @testdata/payloads/h200-sxm-8gpu-dryrun.json localhost:8080/v1/submissions
+```
+
+The admin API listens on `127.0.0.1:9090`. See
+[docs/api-boundary.md](docs/api-boundary.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately
 ([SECURITY.md](SECURITY.md)).

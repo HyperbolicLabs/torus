@@ -1,0 +1,33 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{template "title" .}}</title>
+<meta name="description" content="Open GPU benchmarks. One command runs NCCL tests on your GPU host and publishes the result.">
+{{block "head" .}}{{end}}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="brand">
+    <a class="wordmark" href="/">torus</a>
+    <a class="hosted" href="https://hyperbolic.ai">hosted by <span class="brand-name">hyperbolic.ai</span></a>
+  </div>
+  <nav aria-label="Primary"><a href="/#results">Results</a><a href="https://github.com/HyperbolicLabs/torus">GitHub</a></nav>
+</header>
+<main id="main">
+{{template "main" .}}
+</main>
+<footer class="site">
+  <p><a href="https://github.com/HyperbolicLabs/torus">github.com/HyperbolicLabs/torus</a> · Apache-2.0</p>
+  <p>Hosted by <a href="https://hyperbolic.ai">Hyperbolic</a> · Results published under <a href="https://cdla.dev/permissive-2-0/">CDLA-Permissive-2.0</a> · No tracking</p>
+</footer>
+<script src="/static/copy.js" defer></script>
+</body>
+</html>{{end}}
