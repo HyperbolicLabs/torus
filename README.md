@@ -1,6 +1,6 @@
 # torus
 
-Open GPU interconnect benchmarks. One command runs NVIDIA
+Open GPU benchmarks. One command runs NVIDIA
 [nccl-tests](https://github.com/NVIDIA/nccl-tests) on your GPU host and
 shares the result on a public, per-SKU leaderboard.
 
