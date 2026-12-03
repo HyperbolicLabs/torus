@@ -3,13 +3,13 @@
 package httpx
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/netip"
-	"strings"
 	"time"
 )
 
@@ -48,84 +48,6 @@ func ReadBody(w http.ResponseWriter, r *http.Request, limit int64) (body []byte,
 	return body, true
 }
 
-// ParsePrefixes parses a comma-separated list of CIDRs or bare addresses.
-func ParsePrefixes(s string) ([]netip.Prefix, error) {
-	var out []netip.Prefix
-	for _, f := range strings.Split(s, ",") {
-		f = strings.TrimSpace(f)
-		if f == "" {
-			continue
-		}
-		if !strings.Contains(f, "/") {
-			a, err := netip.ParseAddr(f)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, netip.PrefixFrom(a, a.BitLen()))
-			continue
-		}
-		p, err := netip.ParsePrefix(f)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p.Masked())
-	}
-	return out, nil
-}
-
-// ClientIP returns the client address. Forwarding headers are honored only
-// when the direct peer is a trusted proxy: CF-Connecting-IP first, then the
-// right-most X-Forwarded-For entry that is not itself a trusted proxy.
-func ClientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
-	peer := remoteAddr(r)
-	if !contains(trusted, peer) {
-		return peer
-	}
-	if a, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get("CF-Connecting-IP"))); err == nil {
-		return a.Unmap()
-	}
-	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	for i := len(hops) - 1; i >= 0; i-- {
-		a, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
-		if err != nil {
-			break
-		}
-		a = a.Unmap()
-		if !contains(trusted, a) {
-			return a
-		}
-	}
-	return peer
-}
-
-func remoteAddr(r *http.Request) netip.Addr {
-	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
-		return ap.Addr().Unmap()
-	}
-	a, _ := netip.ParseAddr(r.RemoteAddr)
-	return a.Unmap()
-}
-
-func contains(ps []netip.Prefix, a netip.Addr) bool {
-	for _, p := range ps {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
-}
-
-// IPPrefix returns the /24 (IPv4) or /48 (IPv6) network containing a, the
-// granularity at which client addresses are recorded.
-func IPPrefix(a netip.Addr) netip.Prefix {
-	bits := 48
-	if a.Is4() {
-		bits = 24
-	}
-	p, _ := a.Prefix(bits)
-	return p
-}
-
 type statusRecorder struct {
 	http.ResponseWriter
 	code int
@@ -136,13 +58,23 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.ResponseWriter.WriteHeader(code)
 }
 
-// Log logs one line per request. It does not log client addresses.
+// Log logs one line per request: method, matched route pattern, status,
+// duration and a request ID (also sent as X-Request-Id). It never logs
+// client addresses, User-Agent or concrete paths, which carry result IDs.
 func Log(log *slog.Logger, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		var b [8]byte
+		rand.Read(b[:])
+		id := hex.EncodeToString(b[:])
+		w.Header().Set("X-Request-Id", id)
 		rec := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
 		h.ServeHTTP(rec, r)
-		log.Info("http", "method", r.Method, "path", r.URL.Path, "status", rec.code,
-			"dur_ms", time.Since(start).Milliseconds())
+		pattern := r.Pattern // set by ServeMux on match
+		if pattern == "" {
+			pattern = "unmatched"
+		}
+		log.Info("http", "request_id", id, "method", r.Method, "pattern", pattern,
+			"status", rec.code, "dur_ms", time.Since(start).Milliseconds())
 	})
 }

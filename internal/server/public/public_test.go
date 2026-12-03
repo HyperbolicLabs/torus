@@ -61,7 +61,6 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) do(method, path string, body []byte, hdr ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
-	req.RemoteAddr = "198.51.100.7:4242"
 	for i := 0; i+1 < len(hdr); i += 2 {
 		req.Header.Set(hdr[i], hdr[i+1])
 	}
@@ -229,23 +228,8 @@ func TestQuarantineInflatedBusBW(t *testing.T) {
 	}
 }
 
-func TestRateLimit(t *testing.T) {
-	f := newFixture(t)
-	for i := 0; i < 3; i++ {
-		f.do("POST", "/v1/submissions", golden(t))
-	}
-	rec := f.do("POST", "/v1/submissions", golden(t))
-	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("4th submit = %d, want 429 with Retry-After", rec.Code)
-	}
-	// An hour later there are tokens again.
-	f.now = f.now.Add(time.Hour)
-	if rec := f.do("POST", "/v1/submissions", golden(t)); rec.Code/100 != 2 {
-		t.Errorf("after refill = %d", rec.Code)
-	}
-}
-
 func TestRejects(t *testing.T) {
+	f := newFixture(t)
 	for name, tc := range map[string]struct {
 		body []byte
 		code int
@@ -260,7 +244,7 @@ func TestRejects(t *testing.T) {
 		}), 422},
 		"too big": {bytes.Repeat([]byte(" "), maxSubmissionBytes+1), 413},
 	} {
-		rec := newFixture(t).do("POST", "/v1/submissions", tc.body) // fresh limiter per case
+		rec := f.do("POST", "/v1/submissions", tc.body)
 		if rec.Code != tc.code {
 			t.Errorf("%s: code = %d, want %d: %s", name, rec.Code, tc.code, rec.Body)
 		}

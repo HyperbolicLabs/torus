@@ -58,14 +58,11 @@ type Result struct {
 
 // Private holds the operator-only columns of a submission.
 type Private struct {
-	IPPrefixHash    string
 	ManageTokenHash string // never returned by reads
-	UserAgent       string
 	CheckFailures   []string
 	// PrivateDigests maps each public digest ID to HMAC(root pepper, client
 	// digest), so public IDs can be recomputed when the display key rotates.
 	PrivateDigests map[string]string
-	ExpiresAt      time.Time
 }
 
 // NewSubmission is everything written for one submission.

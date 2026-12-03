@@ -85,11 +85,8 @@ type Submission struct {
 	Driver             string            `json:"driver"`
 	AllReducePeakBusBW float64           `json:"allReducePeakBusBwGBps"`
 	PayloadDigest      string            `json:"payloadDigest"`
-	IPPrefixHash       string            `json:"ipPrefixHash"`
-	UserAgent          string            `json:"userAgent"`
 	CheckFailures      []string          `json:"checkFailures"`
 	PrivateDigests     map[string]string `json:"privateDigests,omitempty"`
-	ExpiresAt          *time.Time        `json:"expiresAt,omitempty"`
 	Payload            json.RawMessage   `json:"payload,omitempty"`
 }
 
@@ -107,18 +104,12 @@ func view(r store.AdminRecord) Submission {
 		Driver:             r.Driver,
 		AllReducePeakBusBW: r.AllReducePeakBusBW,
 		PayloadDigest:      r.PayloadDigest,
-		IPPrefixHash:       r.Private.IPPrefixHash,
-		UserAgent:          r.Private.UserAgent,
 		CheckFailures:      r.Private.CheckFailures,
 		PrivateDigests:     r.Private.PrivateDigests,
 		Payload:            r.Payload,
 	}
 	if s.CheckFailures == nil {
 		s.CheckFailures = []string{}
-	}
-	if !r.Private.ExpiresAt.IsZero() {
-		t := r.Private.ExpiresAt
-		s.ExpiresAt = &t
 	}
 	return s
 }

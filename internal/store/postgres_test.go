@@ -62,10 +62,9 @@ func sub(id, digest, status string, at time.Time, peak float64) *NewSubmission {
 		},
 		PayloadDigest: digest,
 		Private: Private{
-			IPPrefixHash: "ip", ManageTokenHash: "tok-" + id, UserAgent: "ua",
-			CheckFailures:  []string{"f1"},
-			PrivateDigests: map[string]string{"h_x": "abcd"},
-			ExpiresAt:      at.Add(time.Hour),
+			ManageTokenHash: "tok-" + id,
+			CheckFailures:   []string{"f1"},
+			PrivateDigests:  map[string]string{"h_x": "abcd"},
 		},
 	}
 }
@@ -124,7 +123,7 @@ func TestPostgres(t *testing.T) {
 
 	// Admin reads include the private projection, never the token hash.
 	ar, err := p.AdminGet(ctx, "a")
-	if err != nil || ar.Private.IPPrefixHash != "ip" || ar.Private.ManageTokenHash != "" ||
+	if err != nil || ar.Private.ManageTokenHash != "" ||
 		ar.Private.PrivateDigests["h_x"] != "abcd" || len(ar.Private.CheckFailures) != 1 || ar.PayloadDigest != "d1" {
 		t.Fatalf("admin get: %+v %v", ar, err)
 	}

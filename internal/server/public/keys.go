@@ -7,7 +7,6 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
-	"net/netip"
 	"strings"
 )
 
@@ -32,14 +31,13 @@ func b32lower(b []byte) string { return strings.ToLower(b32.EncodeToString(b)) }
 // so public IDs can be rotated by changing the display key and recomputing
 // from k, without the client digests.
 type keys struct {
-	root, display, ip []byte
+	root, display []byte
 }
 
 func newKeys(root []byte) keys {
 	return keys{
 		root:    root,
 		display: hmacSHA256(root, "display/v1"),
-		ip:      hmacSHA256(root, "ip/v1"),
 	}
 }
 
@@ -52,11 +50,6 @@ func (k keys) public(prefix, digest string) string {
 		return ""
 	}
 	return prefix + "_" + b32lower(hmacSHA256(k.display, string(k.private(digest))))[:26]
-}
-
-// ipPrefixHash is the private, keyed hash of a client's /24 or /48.
-func (k keys) ipPrefixHash(p netip.Prefix) string {
-	return b32lower(hmacSHA256(k.ip, p.String()))[:26]
 }
 
 // rekeyDoc rewrites every digest in a decoded JSON document in place,

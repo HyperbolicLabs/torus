@@ -10,8 +10,9 @@ One binary, two listeners.
 The server refuses to start if the admin address isn't loopback and
 `--admin-token` (`TORUS_ADMIN_TOKEN`) is unset; with a token set, admin
 requests need `Authorization: Bearer <token>`. `internal/server/httpx` holds
-the shared bits (request log, body limit, client IP). A test asserts that the
-public mux serves no `/admin` routes and that `public` doesn't import `admin`.
+shared helpers; its request log records only method, route pattern, status,
+duration and a request ID. A test asserts that the public mux serves no
+`/admin` routes and that `public` doesn't import `admin`.
 
 ## Storage
 
@@ -19,10 +20,9 @@ public mux serves no `/admin` routes and that `public` doesn't import `admin`.
   hidden`) and `payload_digest` (sha256 of the received body, UNIQUE). An
   identical re-POST returns the same id with a fresh manage token. Ids are
   128 random bits, base32 (26 chars), unrelated to the payload digest.
-- `submission_private`: `ip_prefix_hash`, `manage_token_hash`, `user_agent`,
-  `check_failures`, `private_digests`, `expires_at`. Only the admin listener
-  reads it. The public listener gets a `store.Public`, which has no method
-  that returns private columns.
+- `submission_private`: `manage_token_hash`, `check_failures`,
+  `private_digests`. Only the admin listener reads it; the public listener
+  gets a `store.Public`, which has no method that returns private columns.
 - `tombstones(id, deleted_at, actor, reason)`; a GET of a deleted id is 410.
 - `admin_actions(id, at, actor, action, submission_id, reason)`, append-only.
 
@@ -33,10 +33,12 @@ public mux serves no `/admin` routes and that `public` doesn't import `admin`.
 - public id = `kind_` + base32(HMAC(display_key, k))[:26], with
   `display_key = HMAC(root_pepper, "display/v1")`. Rotating the display key
   re-derives public ids from k. Raw client digests are never stored.
-- client IP: never stored. `ip_prefix_hash = HMAC(ip_key, /24 or /48)`, with
-  `ip_key = HMAC(root_pepper, "ip/v1")`. `CF-Connecting-IP` and
-  `X-Forwarded-For` count only when the peer is in `--trusted-proxies`
-  (`TORUS_TRUSTED_PROXIES`, default none).
+
+## Abuse controls
+
+Abuse controls (rate limits, reputation) belong to the deployment, not this
+server: put them at your edge/proxy. Operators build moderation tooling on
+the admin API. The server stores no data derived from client IP addresses.
 
 ## Public API
 
@@ -72,10 +74,7 @@ are written to `admin_actions`.
 
 ## Deferred (TODO)
 
-- separate Postgres roles for the public and admin listeners
+- separate Postgres roles per listener; oauth2-proxy in front of admin
 - OpenAPI spec and oapi-codegen
 - `held` state and the 72h hold for anonymous results
-- proof-of-work on submit
 - accounts, enrolled keys, signed payloads
-- oauth2-proxy in front of the admin listener
-- purging `submission_private` rows past `expires_at`

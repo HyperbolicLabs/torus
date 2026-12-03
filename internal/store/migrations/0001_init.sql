@@ -26,12 +26,9 @@ CREATE INDEX submissions_listed_received_at ON submissions (received_at DESC) WH
 -- Operator-only data. Never read by the public listener.
 CREATE TABLE submission_private (
     id                text PRIMARY KEY REFERENCES submissions (id) ON DELETE CASCADE,
-    ip_prefix_hash    text NOT NULL,  -- HMAC(ip key, /24 or /48 prefix)
     manage_token_hash text NOT NULL,  -- sha256 of the manage token
-    user_agent        text NOT NULL DEFAULT '',
     check_failures    jsonb NOT NULL DEFAULT '[]',
-    private_digests   jsonb NOT NULL DEFAULT '{}', -- public id -> HMAC(root pepper, client digest)
-    expires_at        timestamptz
+    private_digests   jsonb NOT NULL DEFAULT '{}' -- public id -> HMAC(root pepper, client digest)
 );
 
 CREATE TABLE tombstones (

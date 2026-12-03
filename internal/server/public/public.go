@@ -18,7 +18,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -34,11 +33,7 @@ const (
 	maxSubmissionBytes = 4 << 20
 	defaultListLimit   = 50
 	maxListLimit       = 200
-	maxUserAgent       = 256
-	// privateRetention is when a submission's private row expires.
-	// TODO: purge expired private rows.
-	privateRetention  = 90 * 24 * time.Hour
-	manageTokenPrefix = "tmt_"
+	manageTokenPrefix  = "tmt_"
 )
 
 // Config configures the public handler.
@@ -46,25 +41,17 @@ type Config struct {
 	// BaseURL prefixes result URLs, e.g. https://torus.hyperbolic.ai. When
 	// empty, it is derived from each request.
 	BaseURL string
-	// Pepper is the root key for every published digest and the private IP
-	// hash. Required.
+	// Pepper is the root key for every published digest. Required.
 	Pepper []byte
-	// TrustedProxies are the peers allowed to set CF-Connecting-IP and
-	// X-Forwarded-For. Empty means use the TCP peer address.
-	TrustedProxies []netip.Prefix
-	Logger         *slog.Logger
-	// SubmitPerHour and SubmitBurst limit submissions per client.
-	// Defaults: 10 per hour, burst 3.
-	SubmitPerHour, SubmitBurst int
-	Now                        func() time.Time // for tests
+	Logger *slog.Logger
+	Now    func() time.Time // for tests
 }
 
 type handler struct {
-	st    store.Public
-	cfg   Config
-	log   *slog.Logger
-	keys  keys
-	limit *limiter
+	st   store.Public
+	cfg  Config
+	log  *slog.Logger
+	keys keys
 }
 
 // New returns the public handler.
@@ -78,19 +65,12 @@ func New(st store.Public, cfg Config) http.Handler {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	if cfg.SubmitPerHour <= 0 {
-		cfg.SubmitPerHour = 10
-	}
-	if cfg.SubmitBurst <= 0 {
-		cfg.SubmitBurst = 3
-	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	h := &handler{
-		st:    st,
-		cfg:   cfg,
-		log:   cfg.Logger,
-		keys:  newKeys(cfg.Pepper),
-		limit: newLimiter(cfg.SubmitPerHour, cfg.SubmitBurst, cfg.Now),
+		st:   st,
+		cfg:  cfg,
+		log:  cfg.Logger,
+		keys: newKeys(cfg.Pepper),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/submissions", h.submit)
@@ -155,12 +135,6 @@ type listResponse[T any] struct {
 }
 
 func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
-	ip := httpx.ClientIP(r, h.cfg.TrustedProxies)
-	if ok, wait := h.limit.allow(rateKey(ip)); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		httpx.WriteError(w, http.StatusTooManyRequests, "rate limit exceeded; try again later")
-		return
-	}
 	body, ok := httpx.ReadBody(w, r, maxSubmissionBytes)
 	if !ok {
 		return
@@ -206,12 +180,9 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		},
 		PayloadDigest: "sha256:" + hex.EncodeToString(bodySum[:]),
 		Private: store.Private{
-			IPPrefixHash:    h.keys.ipPrefixHash(httpx.IPPrefix(ip)),
 			ManageTokenHash: hashToken(token),
-			UserAgent:       truncate(r.UserAgent(), maxUserAgent),
 			CheckFailures:   a.Reasons,
 			PrivateDigests:  privDigests,
-			ExpiresAt:       now.Add(privateRetention),
 		},
 	}
 	if sub.Fabric != nil && sub.Fabric.Digest != "" {
@@ -436,13 +407,6 @@ func newManageToken() string {
 func hashToken(t string) string {
 	s := sha256.Sum256([]byte(t))
 	return hex.EncodeToString(s[:])
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
 }
 
 func securityHeaders(h http.Handler) http.Handler {

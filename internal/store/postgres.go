@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -68,11 +67,9 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 		}
 		id, status, created = s.ID, s.Status, true
 		_, err = tx.Exec(ctx, `
-			INSERT INTO submission_private (id, ip_prefix_hash, manage_token_hash, user_agent,
-				check_failures, private_digests, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			s.ID, s.Private.IPPrefixHash, s.Private.ManageTokenHash, s.Private.UserAgent,
-			string(failures), string(digests), nullTime(s.Private.ExpiresAt))
+			INSERT INTO submission_private (id, manage_token_hash, check_failures, private_digests)
+			VALUES ($1, $2, $3, $4)`,
+			s.ID, s.Private.ManageTokenHash, string(failures), string(digests))
 		return err
 	})
 	return id, status, created, err
@@ -188,19 +185,16 @@ func deleteTx(ctx context.Context, tx pgx.Tx, id, actor, reason string) error {
 }
 
 // adminCols must match adminDest.
-const adminCols = summaryCols + `, s.payload_digest, coalesce(p.ip_prefix_hash, ''),
-	coalesce(p.user_agent, ''), coalesce(p.check_failures, '[]'), coalesce(p.private_digests, '{}'),
-	p.expires_at`
+const adminCols = summaryCols + `, s.payload_digest,
+	coalesce(p.check_failures, '[]'), coalesce(p.private_digests, '{}')`
 
 type adminScan struct {
 	rec               AdminRecord
 	failures, digests []byte
-	expires           *time.Time
 }
 
 func (a *adminScan) dest() []any {
-	return append(summaryDest(&a.rec.Summary), &a.rec.PayloadDigest, &a.rec.Private.IPPrefixHash,
-		&a.rec.Private.UserAgent, &a.failures, &a.digests, &a.expires)
+	return append(summaryDest(&a.rec.Summary), &a.rec.PayloadDigest, &a.failures, &a.digests)
 }
 
 func (a *adminScan) finish() (AdminRecord, error) {
@@ -209,9 +203,6 @@ func (a *adminScan) finish() (AdminRecord, error) {
 	}
 	if err := json.Unmarshal(a.digests, &a.rec.Private.PrivateDigests); err != nil {
 		return a.rec, err
-	}
-	if a.expires != nil {
-		a.rec.Private.ExpiresAt = *a.expires
 	}
 	return a.rec, nil
 }
@@ -303,11 +294,4 @@ func nullFloat(f float64) any {
 		return nil
 	}
 	return f
-}
-
-func nullTime(t time.Time) any {
-	if t.IsZero() {
-		return nil
-	}
-	return t
 }

@@ -22,7 +22,7 @@ func seed(t *testing.T) *store.Memory {
 			Payload: []byte(`{}`),
 		},
 		PayloadDigest: "sha256:x",
-		Private:       store.Private{IPPrefixHash: "iphash", ManageTokenHash: "secret-hash", UserAgent: "torus/1"},
+		Private:       store.Private{ManageTokenHash: "secret-hash", CheckFailures: []string{"f1"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestAdmin(t *testing.T) {
 	rec := do(h, "GET", "/admin/v1/submissions?status=listed", "", op...)
 	var list struct{ Items []Submission }
 	json.Unmarshal(rec.Body.Bytes(), &list)
-	if len(list.Items) != 1 || list.Items[0].IPPrefixHash != "iphash" || list.Items[0].UserAgent != "torus/1" {
+	if len(list.Items) != 1 || len(list.Items[0].CheckFailures) != 1 {
 		t.Fatalf("list: %s", rec.Body)
 	}
 	if strings.Contains(rec.Body.String(), "secret-hash") {

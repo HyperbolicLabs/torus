@@ -46,7 +46,6 @@ func run(log *slog.Logger, args []string) error {
 	dbURL := fs.String("database-url", env("TORUS_DATABASE_URL", ""), "PostgreSQL URL (TORUS_DATABASE_URL, required)")
 	baseURL := fs.String("base-url", env("TORUS_BASE_URL", ""), "public base URL for result links, e.g. https://torus.hyperbolic.ai (TORUS_BASE_URL)")
 	pepper := fs.String("pepper", env("TORUS_PEPPER", ""), "root key for published digests (TORUS_PEPPER, required, secret)")
-	trusted := fs.String("trusted-proxies", env("TORUS_TRUSTED_PROXIES", ""), "comma-separated CIDRs allowed to set CF-Connecting-IP/X-Forwarded-For (TORUS_TRUSTED_PROXIES)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -58,10 +57,6 @@ func run(log *slog.Logger, args []string) error {
 	}
 	if !isLoopback(*adminAddr) && *adminToken == "" {
 		return fmt.Errorf("admin address %q is not loopback; set --admin-token (TORUS_ADMIN_TOKEN)", *adminAddr)
-	}
-	proxies, err := httpx.ParsePrefixes(*trusted)
-	if err != nil {
-		return fmt.Errorf("--trusted-proxies: %w", err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -75,7 +70,7 @@ func run(log *slog.Logger, args []string) error {
 
 	servers := []*http.Server{
 		newServer(*publicAddr, httpx.Log(log, public.New(st, public.Config{
-			BaseURL: *baseURL, Pepper: []byte(*pepper), TrustedProxies: proxies, Logger: log,
+			BaseURL: *baseURL, Pepper: []byte(*pepper), Logger: log,
 		}))),
 		newServer(*adminAddr, httpx.Log(log.With("listener", "admin"), admin.New(st, admin.Config{
 			Token: *adminToken, Logger: log,
