@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,27 +22,29 @@ type Postgres struct {
 	health *pgxpool.Pool
 }
 
-// Pool defaults, used unless the URL sets them (pool_max_conns, or
-// statement_timeout as a runtime parameter). The cap keeps replicas well
-// inside the server's max_connections however large their node is; the
-// statement timeout bounds any one query, so a pathological request can't
-// hold a connection indefinitely.
-const (
-	defaultMaxConns         = 10
-	defaultStatementTimeout = "5s"
-)
+// PoolOptions tunes the connection pool. Zero values keep pgx's defaults
+// and the server's settings.
+type PoolOptions struct {
+	// MaxConns caps the pool, so replicas stay inside the database's
+	// max_connections however large their node is (pgx's default follows
+	// the CPU count).
+	MaxConns int32
+	// StatementTimeout bounds any one statement, so a pathological request
+	// can't hold a connection indefinitely. Migrations are exempt.
+	StatementTimeout time.Duration
+}
 
 // OpenPostgres connects to url and applies pending migrations.
-func OpenPostgres(ctx context.Context, url string) (*Postgres, error) {
+func OpenPostgres(ctx context.Context, url string, o PoolOptions) (*Postgres, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
 	}
-	if !strings.Contains(url, "pool_max_conns") {
-		cfg.MaxConns = defaultMaxConns
+	if o.MaxConns > 0 {
+		cfg.MaxConns = o.MaxConns
 	}
-	if _, ok := cfg.ConnConfig.RuntimeParams["statement_timeout"]; !ok {
-		cfg.ConnConfig.RuntimeParams["statement_timeout"] = defaultStatementTimeout
+	if o.StatementTimeout > 0 {
+		cfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(o.StatementTimeout.Milliseconds(), 10)
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -190,10 +192,14 @@ func (p *Postgres) List(ctx context.Context, f ListFilter) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	// Count no further than MaxPageTotal (see Page).
-	err = p.pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM submissions s WHERE `+where+`
-		LIMIT $5) c`, append(args, MaxPageTotal)...).Scan(&pg.Total)
-	return pg, err
+	// Count no further than one past MaxPageTotal (see Page).
+	var n int
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM submissions s WHERE `+where+`
+		LIMIT $5) c`, append(args, MaxPageTotal+1)...).Scan(&n); err != nil {
+		return Page{}, err
+	}
+	pg.Total, pg.More = min(n, MaxPageTotal), n > MaxPageTotal
+	return pg, nil
 }
 
 // CPUs implements Public.

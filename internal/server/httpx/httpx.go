@@ -4,6 +4,7 @@ package httpx
 
 import (
 	"compress/gzip"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -34,36 +35,20 @@ func WriteError(w http.ResponseWriter, code int, msg string) {
 	WriteJSON(w, code, Error{Error: msg})
 }
 
-// ReadBody reads at most limit bytes. On failure it writes a 413 or 400
-// response and returns ok=false.
+// ReadBody reads a request body of at most limit bytes. The body may be
+// gzipped (Content-Encoding: gzip), and limit applies to the decoded bytes,
+// so a small compressed body can't expand without bound. On failure it
+// writes a 413, 415 or 400 response and returns ok=false.
 func ReadBody(w http.ResponseWriter, r *http.Request, limit int64) (body []byte, ok bool) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			WriteError(w, http.StatusRequestEntityTooLarge, "request body too large")
-		} else {
-			WriteError(w, http.StatusBadRequest, "reading body: "+err.Error())
-		}
-		return nil, false
-	}
-	return body, true
-}
-
-// ReadJSON decodes a JSON request body into v. The body may be gzipped
-// (Content-Encoding: gzip); limit applies to the decoded bytes, so a small
-// compressed body can't expand without bound. On failure it writes a 413,
-// 415 or 400 response and returns false.
-func ReadJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
-	body := http.MaxBytesReader(w, r.Body, limit)
-	var src io.Reader = body
+	raw := http.MaxBytesReader(w, r.Body, limit)
+	var src io.Reader = raw
 	switch enc := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding"))); enc {
 	case "", "identity":
 	case "gzip":
-		zr, err := gzip.NewReader(body)
+		zr, err := gzip.NewReader(raw)
 		if err != nil {
 			WriteError(w, http.StatusBadRequest, "reading gzip body: "+err.Error())
-			return false
+			return nil, false
 		}
 		defer zr.Close()
 		// One byte past the limit tells "at the limit" from "over it".
@@ -71,23 +56,32 @@ func ReadJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 	default:
 		w.Header().Set("Accept-Encoding", "gzip")
 		WriteError(w, http.StatusUnsupportedMediaType, "unsupported Content-Encoding "+enc)
-		return false
+		return nil, false
 	}
-	data, err := io.ReadAll(src)
+	body, err := io.ReadAll(src)
 	var tooBig *http.MaxBytesError
 	switch {
-	case errors.As(err, &tooBig), int64(len(data)) > limit:
+	case errors.As(err, &tooBig), int64(len(body)) > limit:
 		WriteError(w, http.StatusRequestEntityTooLarge, "request body too large")
-		return false
+		return nil, false
 	case err != nil:
 		WriteError(w, http.StatusBadRequest, "reading body: "+err.Error())
-		return false
+		return nil, false
 	}
-	if err := json.Unmarshal(data, v); err != nil {
-		WriteError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return false
-	}
-	return true
+	return body, true
+}
+
+// WithTimeout gives each request a deadline. Handlers that pass the
+// request's context on (to database queries, say) stop when it passes;
+// http.Server's WriteTimeout alone would leave them running. Wrap it
+// outside Log: the request it hands on is a copy, and Log must see the one
+// ServeMux records the route pattern on.
+func WithTimeout(h http.Handler, d time.Duration) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), d)
+		defer cancel()
+		h.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 type statusRecorder struct {

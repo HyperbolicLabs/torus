@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/semaphore"
+
 	"github.com/HyperbolicLabs/torus"
 	"github.com/HyperbolicLabs/torus/internal/server/httpx"
 	"github.com/HyperbolicLabs/torus/internal/store"
@@ -30,23 +32,20 @@ import (
 	"github.com/HyperbolicLabs/torus/web"
 )
 
+// maxSubmissionBytes caps a submission's document, after any gzip
+// Content-Encoding is undone (v1alpha1.DefaultLimits).
+var maxSubmissionBytes = v1alpha1.DefaultLimits.MaxDocumentBytes
+
+// submitBudget is how many bytes of documents a replica decodes and checks
+// at once. Working on a document allocates a few tens of times its size
+// (TestLargestClusterFits measures the largest real one), so this bounds
+// the memory submissions take. Each submission holds its document's size
+// while it is processed, after its body has arrived: a slow upload holds
+// nothing, and many ordinary documents fit beside one large one. One that
+// doesn't fit is told to retry.
+var submitBudget = int64(maxSubmissionBytes)
+
 const (
-	// maxSubmissionBytes caps a submission's document, after any gzip
-	// Content-Encoding is undone. Real documents are about 85 KB for one
-	// host and 120 KB for two, and add about 15 KB per host (its inventory
-	// and baseline run): the cap leaves room for the largest cluster
-	// validate allows (maxHosts). Hosts repeat each other, so a client
-	// sends large documents gzipped and the upload stays small.
-	maxSubmissionBytes = 8 << 20
-	// maxConcurrentSubmits bounds the memory submissions can take at once,
-	// per replica: the largest document validate allows (256 hosts) costs
-	// about 110 MiB of allocations to decode, check and store
-	// (TestLargestClusterFits measures one). A submission past it is told to retry; the CLI posts once per
-	// run, so real traffic never comes close.
-	maxConcurrentSubmits = 2
-	// requestTimeout bounds every request's work, database queries
-	// included (they use the request's context).
-	requestTimeout = 20 * time.Second
 	// publicListLimit caps anonymous list reads, on the page and in the API
 	// alike. Every result stays reachable by its link; seeing the full list
 	// is what an account is for (see Config.SignupURL).
@@ -73,8 +72,9 @@ type handler struct {
 	cfg  Config
 	log  *slog.Logger
 	keys keys
-	// submitting holds a slot per submission being processed.
-	submitting chan struct{}
+	// submitting holds the bytes of the documents being processed; see
+	// submitBudget.
+	submitting *semaphore.Weighted
 	// site is this deployment's URL as shown in commands; install is
 	// install.sh pointed at it.
 	site    string
@@ -98,7 +98,7 @@ func New(st store.Public, cfg Config) http.Handler {
 		cfg:        cfg,
 		log:        cfg.Logger,
 		keys:       newKeys(cfg.Pepper),
-		submitting: make(chan struct{}, maxConcurrentSubmits),
+		submitting: semaphore.NewWeighted(submitBudget),
 		site:       siteURL(cfg.BaseURL),
 	}
 	h.install = installFor(h.site)
@@ -119,18 +119,7 @@ func New(st store.Public, cfg Config) http.Handler {
 	mux.HandleFunc("GET /favicon.ico", faviconICO)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /readyz", h.readyz)
-	return securityHeaders(withTimeout(mux, requestTimeout))
-}
-
-// withTimeout gives each request a deadline. Handlers pass the request's
-// context to the store, so slow queries end with it and free their
-// connection; http.Server's WriteTimeout alone would not stop them.
-func withTimeout(h http.Handler, d time.Duration) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), d)
-		defer cancel()
-		h.ServeHTTP(w, r.WithContext(ctx))
-	})
+	return securityHeaders(mux)
 }
 
 // Public response types. Keep these explicit: adding a stored column must
@@ -188,16 +177,19 @@ type listResponse[T any] struct {
 
 func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store") // the response carries a manage token
-	select {
-	case h.submitting <- struct{}{}:
-		defer func() { <-h.submitting }()
-	default:
+	body, ok := httpx.ReadBody(w, r, int64(maxSubmissionBytes))
+	if !ok {
+		return
+	}
+	if !h.submitting.TryAcquire(int64(len(body))) {
 		w.Header().Set("Retry-After", "5")
 		httpx.WriteError(w, http.StatusServiceUnavailable, "busy; retry shortly")
 		return
 	}
+	defer h.submitting.Release(int64(len(body)))
 	var sub v1alpha1.Submission
-	if !httpx.ReadJSON(w, r, maxSubmissionBytes, &sub) {
+	if err := json.Unmarshal(body, &sub); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
 	if err := validate(&sub); err != nil {
@@ -208,9 +200,10 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	// The stored document is the schema's fields only, re-encoded: fields
-	// this server doesn't know are dropped rather than published, and two
-	// bodies that say the same thing are the same document for dedupe.
+	// The stored document is the schema's fields only, re-encoded (fields
+	// this server doesn't know are dropped rather than published), then
+	// sanitized. Dedupe is on what is stored: two bodies that publish the
+	// same document are the same submission.
 	canonical, err := json.Marshal(&sub)
 	if err != nil {
 		h.serverError(w, r, err)
@@ -227,7 +220,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := newManageToken()
-	bodySum := sha256.Sum256(canonical)
+	stored := sha256.Sum256(payload)
 	now := h.cfg.Now().UTC()
 
 	ns := &store.NewSubmission{
@@ -247,7 +240,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 			Notes:   a.Notes,
 			Payload: payload,
 		},
-		PayloadDigest: "sha256:" + hex.EncodeToString(bodySum[:]),
+		PayloadDigest: "sha256:" + hex.EncodeToString(stored[:]),
 		Private: store.Private{
 			ManageTokenHash: hashToken(token),
 			CheckFailures:   a.Reasons,
@@ -340,14 +333,16 @@ func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	setPublicCaching(w)
-	httpx.WriteJSON(w, http.StatusOK, resultList{Items: items, Total: pg.Total})
+	httpx.WriteJSON(w, http.StatusOK, resultList{Items: items, Total: pg.Total, TotalCapped: pg.More})
 }
 
-// resultList is a page of listed results. Total counts every listed result
-// matching the filter; anonymous reads return at most publicListLimit.
+// resultList is a page of listed results. Total counts the listed results
+// matching the filter, up to store.MaxPageTotal; TotalCapped says there are
+// more. Anonymous reads return at most publicListLimit.
 type resultList struct {
-	Items []ResultCard `json:"items"`
-	Total int          `json:"total"`
+	Items       []ResultCard `json:"items"`
+	Total       int          `json:"total"`
+	TotalCapped bool         `json:"totalCapped,omitempty"`
 }
 
 // fetchResult loads a result and decodes its stored document.

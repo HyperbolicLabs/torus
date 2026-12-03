@@ -154,6 +154,11 @@ func benchNCCL(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	// A result can be submitted only within the schema's limits; say so
+	// before the run rather than after it.
+	if limit := v1alpha1.DefaultLimits.MaxHosts; *doSubmit && len(plan.Hosts) > limit {
+		return fmt.Errorf("--submit: %d hosts, but a submitted result covers at most %d", len(plan.Hosts), limit)
+	}
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		cache = os.TempDir()

@@ -56,14 +56,14 @@ func TestSizeChartsExtremeValues(t *testing.T) {
 // however many runs the document holds.
 func TestChartRunsBounded(t *testing.T) {
 	var runs []v1alpha1.NCCLRun
-	for i := range maxRuns {
+	for i := range v1alpha1.DefaultLimits.MaxRuns {
 		op := "all_reduce"
 		if i%2 == 1 {
 			op = fmt.Sprintf("op%d", i)
 		}
 		var rows []v1alpha1.NCCLRow
-		for j := range maxRowsPerRun {
-			rows = append(rows, v1alpha1.NCCLRow{SizeBytes: int64(i*maxRowsPerRun + j + 1), OutOfPlace: v1alpha1.NCCLStat{BusBW: 1, TimeUS: 1}})
+		for j := range v1alpha1.DefaultLimits.MaxRowsPerRun {
+			rows = append(rows, v1alpha1.NCCLRow{SizeBytes: int64(i*v1alpha1.DefaultLimits.MaxRowsPerRun + j + 1), OutOfPlace: v1alpha1.NCCLStat{BusBW: 1, TimeUS: 1}})
 		}
 		runs = append(runs, v1alpha1.NCCLRun{Op: op, Rows: rows})
 	}
@@ -72,7 +72,7 @@ func TestChartRunsBounded(t *testing.T) {
 		t.Fatalf("chartRuns kept %d runs, first %q", len(use), use[0].Op)
 	}
 	for _, tb := range sizeTables(runs, 1) {
-		if len(tb.Ops) != maxChartOps || len(tb.Rows) > maxChartOps*maxRowsPerRun {
+		if len(tb.Ops) != maxChartOps || len(tb.Rows) > maxChartOps*v1alpha1.DefaultLimits.MaxRowsPerRun {
 			t.Errorf("%s: %d columns, %d rows", tb.Caption, len(tb.Ops), len(tb.Rows))
 		}
 	}

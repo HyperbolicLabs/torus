@@ -52,7 +52,8 @@ type indexView struct {
 	SKUs      []store.SKUCount
 	Selected  string
 	Results   []store.Summary
-	Total     int    // listed results matching the filter
+	Total     int    // listed results matching the filter, up to store.MaxPageTotal
+	More      bool   // more than Total match
 	SignupURL string // empty: accounts are not available yet
 }
 
@@ -60,7 +61,7 @@ type indexView struct {
 func (v indexView) Hidden() int { return v.Total - len(v.Results) }
 
 // TotalText is Total as shown: counting stops at store.MaxPageTotal.
-func (v indexView) TotalText() string { return totalText(v.Total) }
+func (v indexView) TotalText() string { return totalText(v.Total, v.More) }
 
 func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	sku := r.URL.Query().Get("sku")
@@ -77,7 +78,7 @@ func (h *handler) indexPage(w http.ResponseWriter, r *http.Request) {
 	setPublicCaching(w)
 	h.render(w, r, indexTmpl, http.StatusOK, indexView{
 		Site: h.site, SKUs: skus, Selected: sku, Results: pg.Items,
-		Total: pg.Total, SignupURL: h.cfg.SignupURL,
+		Total: pg.Total, More: pg.More, SignupURL: h.cfg.SignupURL,
 	})
 }
 
@@ -103,6 +104,7 @@ type resultsView struct {
 	}
 	Results   []store.Summary
 	Total     int
+	More      bool
 	SignupURL string
 	JSONPath  string
 }
@@ -111,11 +113,11 @@ type resultsView struct {
 func (v resultsView) Hidden() int { return v.Total - len(v.Results) }
 
 // TotalText is Total as shown: counting stops at store.MaxPageTotal.
-func (v resultsView) TotalText() string { return totalText(v.Total) }
+func (v resultsView) TotalText() string { return totalText(v.Total, v.More) }
 
-func totalText(n int) string {
-	if n >= store.MaxPageTotal {
-		return strconv.Itoa(store.MaxPageTotal) + "+"
+func totalText(n int, more bool) string {
+	if more {
+		return strconv.Itoa(n) + "+"
 	}
 	return strconv.Itoa(n)
 }
@@ -151,7 +153,7 @@ func (h *handler) resultsPage(w http.ResponseWriter, r *http.Request) {
 	setPublicCaching(w)
 	h.render(w, r, resultsTmpl, http.StatusOK, resultsView{
 		Filter: f, MemGiB: int(f.MinMemoryBytes >> 30), SKUs: skus, CPUs: cpus,
-		Nodes: nodeChoices, Mem: memChoices, Results: pg.Items, Total: pg.Total,
+		Nodes: nodeChoices, Mem: memChoices, Results: pg.Items, Total: pg.Total, More: pg.More,
 		SignupURL: h.cfg.SignupURL, JSONPath: json,
 	})
 }

@@ -51,9 +51,17 @@ func gzipped(b []byte) ([]byte, error) {
 // Post sends s to endpoint. token is optional: anonymous submissions are
 // accepted but rate limited.
 func Post(ctx context.Context, endpoint, token, userAgent string, s *v1alpha1.Submission) (*Response, error) {
+	// Check what servers check, so a result outside the limits fails here
+	// with the reason rather than as a rejected upload.
+	if err := s.Validate(v1alpha1.DefaultLimits); err != nil {
+		return nil, fmt.Errorf("result can't be submitted:\n%w", err)
+	}
 	body, err := json.Marshal(s)
 	if err != nil {
 		return nil, err
+	}
+	if len(body) > v1alpha1.DefaultLimits.MaxDocumentBytes {
+		return nil, fmt.Errorf("result can't be submitted: %d bytes, at most %d", len(body), v1alpha1.DefaultLimits.MaxDocumentBytes)
 	}
 	encoding := ""
 	if len(body) > gzipAbove {

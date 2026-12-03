@@ -47,11 +47,14 @@ paths:
       operationId: createSubmission
       summary: Submit a benchmark result
       description: |
-        Accepts one submission. The request body may be at most 2 MiB, and
-        the document must stay within the server's limits (at most 64 hosts,
-        128 rows per run, bounded string lengths, version-shaped version
-        fields); see `validate` in the server. Fields the schema doesn't
-        define are dropped, not stored.
+        Accepts one submission. The document may be at most 8 MiB, and may be
+        sent gzipped (`Content-Encoding: gzip`); the limit applies to the
+        decoded document. It must also stay within the schema's limits: at
+        most 256 hosts, 128 rows per run, bounded string lengths, and
+        version-shaped version fields (`v1alpha1.DefaultLimits` and
+        `Submission.Validate` in pkg/schema/v1alpha1, which the CLI checks
+        before posting). Fields the schema doesn't define are dropped, not
+        stored.
 
         Authentication is optional. Anonymous submissions are accepted but rate
         limited. A bearer token is reserved for the future registered tier and
@@ -95,7 +98,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "413":
-          description: The request body is larger than 2 MiB.
+          description: The document is larger than 8 MiB, compressed or decoded.
           content:
             application/json:
               schema:
@@ -108,6 +111,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "415":
+          description: The body's Content-Encoding is neither gzip nor identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "503":
           description: The server is busy with other submissions; retry after `Retry-After` seconds.
           content:
@@ -420,7 +429,10 @@ components:
             $ref: "#/components/schemas/ResultCard"
         total:
           type: integer
-          description: Number of listed results matching the filter; may exceed the items returned.
+          description: Number of listed results matching the filter, counted up to 10000; may exceed the items returned.
+        totalCapped:
+          type: boolean
+          description: Present and true when more than `total` results match.
     ResultCard:
       type: object
       description: A server-computed summary of one result. Summary numbers are recomputed from the submitted rows.

@@ -25,6 +25,18 @@ func classify(payload []byte) (analysis, error) {
 	return analyze(&s), nil
 }
 
+// classifyStored is classify for a stored document, with a panic reported
+// as its error: one document the rules can't handle is skipped like one
+// that doesn't parse, and the rest are still reclassified.
+func classifyStored(payload []byte) (a analysis, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("rules panicked: %v", p)
+		}
+	}()
+	return classify(payload)
+}
+
 func (a analysis) classification() store.Classification {
 	return store.Classification{
 		Status: a.Status, SKU: a.SKU, GPUsPerNode: a.GPUsPerNode, Nodes: a.Nodes,
@@ -47,7 +59,7 @@ func Reclassify(ctx context.Context, st store.Classifier, log *slog.Logger) (int
 		}
 		for _, s := range batch {
 			after = s.ID
-			a, err := classify(s.Payload)
+			a, err := classifyStored(s.Payload)
 			if err != nil {
 				// A document that passed validation once and no longer
 				// parses is an operator matter; leave it for them.
@@ -78,7 +90,7 @@ func RunReclassifier(ctx context.Context, st store.Classifier, log *slog.Logger,
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		if n, err := reclassifyOnce(ctx, st, log); err != nil && ctx.Err() == nil {
+		if n, err := Reclassify(ctx, st, log); err != nil && ctx.Err() == nil {
 			log.Error("reclassify", "err", err)
 		} else if n > 0 {
 			log.Info("reclassify done", "updated", n, "rules_version", rulesVersion)
@@ -89,15 +101,4 @@ func RunReclassifier(ctx context.Context, st store.Classifier, log *slog.Logger,
 		case <-t.C:
 		}
 	}
-}
-
-// reclassifyOnce is Reclassify that reports a panic as an error: a stored
-// document the rules can't handle must not take the server down with it.
-func reclassifyOnce(ctx context.Context, st store.Classifier, log *slog.Logger) (n int, err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			err = fmt.Errorf("panic: %v", p)
-		}
-	}()
-	return Reclassify(ctx, st, log)
 }

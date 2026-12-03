@@ -124,7 +124,7 @@ func (m *Memory) List(_ context.Context, f ListFilter) (Page, error) {
 	if f.Sort == SortBusBW {
 		sort.SliceStable(all, func(i, j int) bool { return all[i].AllReducePeakBusBW > all[j].AllReducePeakBusBW })
 	}
-	pg := Page{Items: all, Total: min(len(all), MaxPageTotal)}
+	pg := Page{Items: all, Total: min(len(all), MaxPageTotal), More: len(all) > MaxPageTotal}
 	if f.Limit > 0 && len(all) > f.Limit {
 		pg.Items = all[:f.Limit]
 	}

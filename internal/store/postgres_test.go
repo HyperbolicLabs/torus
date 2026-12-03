@@ -41,7 +41,7 @@ func openTestPostgres(t *testing.T) *Postgres {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	p, err := OpenPostgres(ctx, u.String())
+	p, err := OpenPostgres(ctx, u.String(), PoolOptions{MaxConns: 4, StatementTimeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
