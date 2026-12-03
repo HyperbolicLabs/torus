@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.2](https://github.com/HyperbolicLabs/torus/compare/v0.2.1...v0.2.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **server:** publish every NCCL variable unless it may identify a host ([#27](https://github.com/HyperbolicLabs/torus/issues/27)) ([075dc8e](https://github.com/HyperbolicLabs/torus/commit/075dc8e30c65867336eaabb7fde58c28db7ed2b5))
+* **server:** publish NCCL channel and transport tuning values ([#25](https://github.com/HyperbolicLabs/torus/issues/25)) ([765291a](https://github.com/HyperbolicLabs/torus/commit/765291a0bef3393c45f472c5d0047f2d0039711a))
+
 ## [0.2.1](https://github.com/HyperbolicLabs/torus/compare/v0.2.0...v0.2.1) (2026-12-03)
 
 
