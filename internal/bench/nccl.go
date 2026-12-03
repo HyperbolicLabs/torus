@@ -135,6 +135,9 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 		Discovery: string(o.Plan.Source),
 	}
 	env := inv[0].env
+	// mpirun forwards this shell's NCCL_* settings to every rank, over
+	// whatever each host's login environment sets: record what ran.
+	env.NCCLVariables = mergeVars(env.NCCLVariables, collect.NCCLEnv())
 	env.NCCLTestsSource = string(source)
 	gpus := len(inv[0].host.GPUs)
 	fmt.Fprintf(o.Log, "fabric %s: %d ranks\n", Short(sub.Fabric.Digest), gpus*len(hosts))
@@ -144,8 +147,8 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 		fmt.Fprintf(o.Log, "baseline all_reduce on each host\n")
 		base := make([]*v1alpha1.NCCLRun, len(hosts))
 		err := parallel(hosts, func(i int, h string) error {
-			cmd := fmt.Sprintf("%s bench nccl --single-node --json --ops all_reduce --nccl-tests-dir %s --min-bytes %s --max-bytes %s --iters %d%s 2>/dev/null",
-				o.RemoteBin, shellQuote(bin), shellQuote(o.MinBytes), shellQuote(o.MaxBytes), o.Iters, collectFlags(o.Collect))
+			cmd := fmt.Sprintf("%s%s bench nccl --single-node --json --ops all_reduce --nccl-tests-dir %s --min-bytes %s --max-bytes %s --iters %d%s 2>/dev/null",
+				forwardedEnv(os.Environ()), o.RemoteBin, shellQuote(bin), shellQuote(o.MinBytes), shellQuote(o.MaxBytes), o.Iters, collectFlags(o.Collect))
 			out, err := o.SSH.Run(ctx, h, cmd)
 			if err != nil {
 				return err
@@ -245,6 +248,42 @@ func parallel(hosts []string, f func(int, string) error) error {
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// forwardedEnv returns an "env K=V ... " prefix carrying the NCCL_*
+// settings mpirun forwards (all but NCCL_DEBUG), so commands run over ssh
+// see the same configuration as the ranks. It is empty when there are none.
+func forwardedEnv(environ []string) string {
+	var b strings.Builder
+	for _, kv := range environ {
+		k, _, _ := strings.Cut(kv, "=")
+		if !strings.HasPrefix(k, "NCCL_") || k == "NCCL_DEBUG" {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("env")
+		}
+		b.WriteString(" " + shellQuote(kv))
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return b.String() + " "
+}
+
+// mergeVars returns base overlaid with over; it is nil when both are empty.
+func mergeVars(base, over map[string]string) map[string]string {
+	if len(base)+len(over) == 0 {
+		return nil
+	}
+	m := make(map[string]string, len(base)+len(over))
+	for k, v := range base {
+		m[k] = v
+	}
+	for k, v := range over {
+		m[k] = v
+	}
+	return m
 }
 
 func shellQuote(s string) string {
