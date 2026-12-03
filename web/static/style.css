@@ -163,14 +163,15 @@ footer.site p { margin: .25rem 0; }
 .result-top { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
 .result-top .label { margin: 0; }
 .back {
-  display: inline-flex; align-items: center; gap: .45rem; margin-left: auto;
-  color: var(--muted); text-decoration: none; font: 500 .8rem var(--mono);
+  display: inline-flex; align-items: center; gap: .5rem; margin-left: auto;
+  padding: .55rem 1rem; border: 1px solid var(--line); background: var(--bg);
+  color: var(--fg); text-decoration: none; font: 500 .95rem var(--sans);
 }
-.back:hover, .back:focus-visible { color: var(--fg); }
-.back-arrow { display: inline-block; color: var(--accent-fg); }
+.back:hover, .back:focus-visible { border-color: var(--accent-fg); }
+.back-arrow { display: inline-block; color: var(--accent-fg); font-size: 1.1rem; line-height: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .back { transition: color .25s ease; }
+  .back { transition: border-color .2s ease; }
   .back-arrow { transition: transform .25s ease; }
   .back:hover .back-arrow, .back:focus-visible .back-arrow { transform: translateX(-3px); }
   a, .skus a { transition: color .15s, border-color .15s; }

@@ -8,8 +8,7 @@
   <div class="result-top">
     <p class="label">Result <span class="mono">{{.ID}}</span></p>
     <a class="back" href="/?sku={{.SKU}}#results" data-back>
-      <span class="back-arrow" aria-hidden="true">←</span>
-      <span>{{.SKU}} results</span>
+      <span class="back-arrow" aria-hidden="true">←</span> Back to {{.SKU}} results
     </a>
   </div>
   <h1>{{.SKU}} <span class="dim">{{.GPUsPerNode}} GPU{{if ne .GPUsPerNode 1}}s{{end}} × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}}</span></h1>
