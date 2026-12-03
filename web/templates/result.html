@@ -110,7 +110,7 @@
   <dl class="env">{{range $k, $v := .}}<dt class="mono">{{$k}}</dt><dd class="mono">{{$v}}</dd>{{end}}</dl>
   {{end}}
 
-  <script src="/static/charts.js" defer></script>
+  <script src="{{asset "charts.js"}}" defer></script>
   <p class="api">JSON: <a href="{{.JSONPath}}">{{.JSONPath}}</a> · <a href="{{.JSONPath}}/raw">raw document</a></p>
 </article>
 {{end}}
