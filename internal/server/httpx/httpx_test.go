@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLogOmitsClientData(t *testing.T) {
@@ -32,5 +33,24 @@ func TestLogOmitsClientData(t *testing.T) {
 		if strings.Contains(line, leak) {
 			t.Errorf("log line contains %q: %s", leak, line)
 		}
+	}
+}
+
+// WithTimeout outside Log: the handler sees a deadline, and Log still
+// records the route the mux matched.
+func TestWithTimeoutKeepsLoggedPattern(t *testing.T) {
+	var buf bytes.Buffer
+	var deadline time.Time
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(_ http.ResponseWriter, r *http.Request) {
+		deadline, _ = r.Context().Deadline()
+	})
+	h := WithTimeout(Log(slog.New(slog.NewTextHandler(&buf, nil)), mux), time.Minute)
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/healthz", nil))
+	if d := time.Until(deadline); d <= 0 || d > time.Minute {
+		t.Errorf("deadline in %v", d)
+	}
+	if !strings.Contains(buf.String(), `pattern="GET /healthz"`) {
+		t.Errorf("log lost the route: %s", buf.String())
 	}
 }

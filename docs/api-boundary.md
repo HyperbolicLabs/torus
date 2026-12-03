@@ -19,9 +19,11 @@ duration and a request ID. A test asserts that the public mux serves no
 - `submissions`: public columns only, plus `status` (`listed | unranked |
   quarantined | hidden`), `notes` (public reasons a result is unranked) and
   `payload_digest` (sha256 of the stored document, UNIQUE). The stored
-  document is the submission re-encoded with the schema's fields only, so
-  bodies that differ only in formatting or unknown fields are the same
-  document. A repeat returns 200 with the same id and status and **no**
+  document is the submission re-encoded with the schema's fields only,
+  then sanitized (non-`NCCL_` variables dropped, unpublishable values
+  redacted, digests re-keyed), so bodies that publish the same document
+  are the same submission. The digest is pinned for the golden payload
+  (`TestStoredDigestPinned`): a change to what is stored changes it. A repeat returns 200 with the same id and status and **no**
   manage token: the token issued first is never replaced, so a copy of a
   document grants no control over it. Ids are 128 random bits, base32
   (26 chars), unrelated to the payload digest.
@@ -49,8 +51,9 @@ the admin API. The server stores no data derived from client IP addresses.
 ## Public API
 
 - `POST /v1/submissions` → 201; 200 for a document already stored (no
-  manage token); 410 for a deleted one; 413 over 2 MiB; 503 with
-  `Retry-After` when the replica is busy with other submissions
+  manage token); 410 for a deleted one; 413 over 8 MiB decoded (gzip is
+  accepted); 415 for another Content-Encoding; 503 with `Retry-After` when
+  the replica's submission byte budget is in use
   `{id, url, status, manageToken}`. `manageToken` (`tmt_` + base64url of 32
   random bytes) is shown once; only its sha256 is kept.
 - `DELETE /v1/submissions/{id}` with `Authorization: Bearer tmt_…` → 204;

@@ -50,6 +50,15 @@ func run(log *slog.Logger, args []string) error {
 	signupURL := fs.String("signup-url", env("TORUS_SIGNUP_URL", ""), "where the landing page's \"see every result\" button points (TORUS_SIGNUP_URL); empty shows \"accounts coming soon\"")
 	baseURL := fs.String("base-url", env("TORUS_BASE_URL", ""), "public base URL for result links, e.g. https://torus.hyperbolic.ai (TORUS_BASE_URL)")
 	pepper := fs.String("pepper", env("TORUS_PEPPER", ""), "root key for published digests (TORUS_PEPPER, required, secret)")
+	dbMaxConns := fs.Int("db-max-conns", 10, "database connections per replica (TORUS_DB_MAX_CONNS)")
+	dbStatementTimeout := fs.Duration("db-statement-timeout", 5*time.Second, "longest any one database statement may run (TORUS_DB_STATEMENT_TIMEOUT)")
+	for name, key := range map[string]string{"db-max-conns": "TORUS_DB_MAX_CONNS", "db-statement-timeout": "TORUS_DB_STATEMENT_TIMEOUT"} {
+		if v, ok := os.LookupEnv(key); ok {
+			if err := fs.Set(name, v); err != nil {
+				return fmt.Errorf("%s: %w", key, err)
+			}
+		}
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -66,7 +75,9 @@ func run(log *slog.Logger, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.OpenPostgres(ctx, *dbURL)
+	st, err := store.OpenPostgres(ctx, *dbURL, store.PoolOptions{
+		MaxConns: int32(*dbMaxConns), StatementTimeout: *dbStatementTimeout,
+	})
 	if err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
@@ -75,10 +86,10 @@ func run(log *slog.Logger, args []string) error {
 	go public.RunReclassifier(ctx, st, log, 10*time.Minute)
 
 	servers := []*http.Server{
-		newServer(*publicAddr, httpx.Log(log, public.New(st, public.Config{
+		newServer(*publicAddr, serve(log, public.New(st, public.Config{
 			BaseURL: *baseURL, SignupURL: *signupURL, Pepper: []byte(*pepper), Logger: log,
 		}))),
-		newServer(*adminAddr, httpx.Log(log.With("listener", "admin"), admin.New(st, admin.Config{
+		newServer(*adminAddr, serve(log.With("listener", "admin"), admin.New(st, admin.Config{
 			Token: *adminToken, Logger: log,
 		}))),
 	}
@@ -103,6 +114,16 @@ func run(log *slog.Logger, args []string) error {
 		err = nil
 	}
 	return err
+}
+
+// requestTimeout bounds each request's work, its database queries
+// included.
+const requestTimeout = 20 * time.Second
+
+// serve wraps a listener's handler: a deadline on every request, and an
+// access log. The deadline goes outside the log; see httpx.WithTimeout.
+func serve(log *slog.Logger, h http.Handler) http.Handler {
+	return httpx.WithTimeout(httpx.Log(log, h), requestTimeout)
 }
 
 func newServer(addr string, h http.Handler) *http.Server {

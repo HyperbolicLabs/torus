@@ -136,8 +136,9 @@ type Page struct {
 	Items []Summary
 	// Total counts the listed results matching the filter, up to
 	// MaxPageTotal: counting stops there, so the cost of a list request
-	// doesn't grow with the table.
+	// doesn't grow with the table. More says there are more than that.
 	Total int
+	More  bool
 }
 
 // MaxPageTotal caps Page.Total.

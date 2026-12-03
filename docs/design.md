@@ -112,8 +112,10 @@ proxy in front of the server). The server stores no data derived from
 client IP addresses. What the server guarantees on its own, behind any edge,
 is that no single request costs much: a document is bounded in size (8 MiB
 decoded, gzip accepted) and in every part (hosts, runs, rows, strings;
-`validate`), only its schema's fields are stored, a replica decodes at most
-two submissions at once, every request has a deadline that its queries
+`v1alpha1.Submission.Validate`, which the CLI checks too), only its schema's
+fields are stored, a replica works on at most 8 MiB of documents at once
+(counted after each upload completes, so slow uploads hold nothing), every
+request has a deadline that its queries
 share, queries have a statement timeout, and readiness has its own
 connection so a busy pool can't take every replica out. A copy of a
 document grants nothing: a repeat gets no manage token, and a deleted

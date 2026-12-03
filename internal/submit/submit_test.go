@@ -51,7 +51,7 @@ func TestPostCompressesLargeDocuments(t *testing.T) {
 	for _, tc := range []struct {
 		hosts int
 		gzip  bool
-	}{{1, false}, {200, true}} {
+	}{{1, false}, {128, true}} {
 		var got string
 		var decoded v1alpha1.Submission
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -71,9 +71,10 @@ func TestPostCompressesLargeDocuments(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 			io.WriteString(w, `{"id":"x","url":"u","status":"listed"}`)
 		}))
-		sub := &v1alpha1.Submission{Kind: "k"}
-		for range tc.hosts {
-			sub.Hosts = append(sub.Hosts, v1alpha1.Host{Topology: strings.Repeat("GPU0\tNV18\t", 600)})
+		sub := golden(t)
+		for len(sub.Hosts) < tc.hosts {
+			sub.Hosts = append(sub.Hosts, sub.Hosts[0])
+			sub.Runs = append(sub.Runs, sub.Runs[0])
 		}
 		if _, err := Post(context.Background(), srv.URL, "", "test", sub); err != nil {
 			t.Fatal(err)
@@ -83,4 +84,30 @@ func TestPostCompressesLargeDocuments(t *testing.T) {
 			t.Errorf("%d hosts: Content-Encoding %q, decoded %d hosts", tc.hosts, got, len(decoded.Hosts))
 		}
 	}
+}
+
+// A result outside the limits is refused before anything is sent.
+func TestPostValidatesFirst(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("an invalid result reached the server")
+	}))
+	defer srv.Close()
+	sub := golden(t)
+	sub.Env.Driver = "see https://x.example"
+	if _, err := Post(context.Background(), srv.URL, "", "test", sub); err == nil || !strings.Contains(err.Error(), "environment.driver") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func golden(t *testing.T) *v1alpha1.Submission {
+	t.Helper()
+	b, err := os.ReadFile("../../testdata/payloads/h200-sxm-8gpu.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s v1alpha1.Submission
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	return &s
 }

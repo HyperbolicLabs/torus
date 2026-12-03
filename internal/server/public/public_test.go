@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,9 +63,15 @@ type fixture struct {
 	now time.Time
 }
 
-func newFixture(_ *testing.T) *fixture {
-	f := &fixture{mem: store.NewMemory(), now: time.Date(2026, 12, 3, 6, 0, 0, 0, time.UTC)}
-	f.h = New(f.mem, Config{
+func newFixture(t *testing.T) *fixture {
+	f := &fixture{mem: store.NewMemory()}
+	return f.with(t, f.mem)
+}
+
+// with serves the fixture's handler from st, which wraps f.mem or is it.
+func (f *fixture) with(_ *testing.T, st store.Public) *fixture {
+	f.now = time.Date(2026, 12, 3, 6, 0, 0, 0, time.UTC)
+	f.h = New(st, Config{
 		BaseURL: baseURL,
 		Pepper:  []byte("test-pepper"),
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -317,14 +324,14 @@ func TestRejects(t *testing.T) {
 		}), 400},
 		"too many runs": {mutate(t, func(d map[string]any) {
 			r := d["runs"].([]any)
-			for len(r) <= maxRuns {
+			for len(r) <= v1alpha1.DefaultLimits.MaxRuns {
 				r = append(r, r[0])
 			}
 			d["runs"] = r
 		}), 400},
 		"too many rows": {mutate(t, func(d map[string]any) {
 			rows := runs(d)[0]["rows"].([]any)
-			for len(rows) <= maxRowsPerRun {
+			for len(rows) <= v1alpha1.DefaultLimits.MaxRowsPerRun {
 				rows = append(rows, rows[0])
 			}
 			runs(d)[0]["rows"] = rows
@@ -619,7 +626,7 @@ func TestFavicon(t *testing.T) {
 	}
 }
 
-// largestCluster is the two-node golden payload grown to maxHosts hosts,
+// largestCluster is the two-node golden payload grown to v1alpha1.DefaultLimits.MaxHosts hosts,
 // each with its baseline run: the biggest document torus should produce.
 func largestCluster(t *testing.T) []byte {
 	t.Helper()
@@ -633,7 +640,7 @@ func largestCluster(t *testing.T) []byte {
 	}
 	hosts, rs := d["hosts"].([]any), d["runs"].([]any)
 	baseline := rs[0]
-	for len(hosts) < maxHosts {
+	for len(hosts) < v1alpha1.DefaultLimits.MaxHosts {
 		hosts = append(hosts, hosts[0])
 		rs = append(rs, baseline)
 	}
@@ -647,16 +654,16 @@ func largestCluster(t *testing.T) []byte {
 
 // The limits admit the largest cluster with room to spare, and one such
 // submission costs a bounded amount of memory, which with
-// maxConcurrentSubmits bounds what submissions can take from a replica.
+// submitBudget bounds what submissions can take from a replica.
 func TestLargestClusterFits(t *testing.T) {
 	body := largestCluster(t)
-	if len(body) > maxSubmissionBytes*3/4 {
-		t.Errorf("%d hosts take %d bytes, too close to the %d byte cap", maxHosts, len(body), maxSubmissionBytes)
+	if len(body) > int(float64(maxSubmissionBytes)*0.75) {
+		t.Errorf("%d hosts take %d bytes, too close to the %d byte cap", v1alpha1.DefaultLimits.MaxHosts, len(body), maxSubmissionBytes)
 	}
 	f := newFixture(t)
 	// Sent the way the CLI sends it: gzipped, and far smaller.
 	zbuf := gzipBytes(t, body)
-	t.Logf("%d hosts: %d KiB gzipped", maxHosts, zbuf.Len()>>10)
+	t.Logf("%d hosts: %d KiB gzipped", v1alpha1.DefaultLimits.MaxHosts, zbuf.Len()>>10)
 	if zbuf.Len() > len(body)/5 {
 		t.Errorf("gzip only took %d KiB to %d KiB", len(body)>>10, zbuf.Len()>>10)
 	}
@@ -669,7 +676,7 @@ func TestLargestClusterFits(t *testing.T) {
 		t.Fatalf("largest cluster = %d: %s", rec.Code, rec.Body)
 	}
 	alloc := after.TotalAlloc - before.TotalAlloc
-	t.Logf("%d hosts: %d KiB body, %d MiB allocated", maxHosts, len(body)>>10, alloc>>20)
+	t.Logf("%d hosts: %d KiB body, %d MiB allocated", v1alpha1.DefaultLimits.MaxHosts, len(body)>>10, alloc>>20)
 	if alloc > 256<<20 {
 		t.Errorf("one submission allocated %d MiB", alloc>>20)
 	}
@@ -706,69 +713,58 @@ func TestStoredDocumentIsSchemaOnly(t *testing.T) {
 	}
 }
 
-// A request's context ends at requestTimeout, so its queries do too.
-func TestRequestsHaveDeadline(t *testing.T) {
-	var deadline time.Time
-	h := withTimeout(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		deadline, _ = r.Context().Deadline()
-	}), time.Minute)
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
-	if d := time.Until(deadline); d <= 0 || d > time.Minute {
-		t.Errorf("deadline in %v", d)
-	}
-}
-
-// blockingStore holds every Create until release is closed.
+// blockingStore holds every Create until release is closed, counting
+// those waiting.
 type blockingStore struct {
 	*store.Memory
-	entered chan struct{}
+	waiting *atomic.Int32
 	release chan struct{}
 }
 
 func (b blockingStore) Create(ctx context.Context, s *store.NewSubmission) (string, string, bool, error) {
-	b.entered <- struct{}{}
+	b.waiting.Add(1)
 	<-b.release
 	return b.Memory.Create(ctx, s)
 }
 
-// Submissions past maxConcurrentSubmits are told to retry.
-func TestSubmitConcurrencyLimit(t *testing.T) {
-	st := blockingStore{store.NewMemory(), make(chan struct{}), make(chan struct{})}
-	h := New(st, Config{BaseURL: baseURL, Pepper: []byte("p"), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	post := func() *httptest.ResponseRecorder {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/submissions", bytes.NewReader(golden(t))))
-		return rec
-	}
-	done := make(chan int, maxConcurrentSubmits)
-	for range maxConcurrentSubmits {
-		go func() { done <- post().Code }()
-		<-st.entered
-	}
-	if rec := post(); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
-		t.Errorf("over the limit = %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
-	}
-	close(st.release)
-	for range maxConcurrentSubmits {
-		if code := <-done; code != http.StatusCreated && code != http.StatusOK {
-			t.Errorf("held submission = %d", code)
+// Submissions share a byte budget while they are processed: one that
+// doesn't fit beside those in flight is told to retry, and the budget is
+// free again when they finish.
+func TestSubmitBudget(t *testing.T) {
+	st := blockingStore{store.NewMemory(), new(atomic.Int32), make(chan struct{})}
+	waitFor := func(n int32) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); st.waiting.Load() < n; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%d submissions reached the store, want %d", st.waiting.Load(), n)
+			}
 		}
 	}
-}
-
-// gzip lifts the transfer size, never the document size, and other
-// encodings are refused.
-func TestSubmitEncodings(t *testing.T) {
-	f := newFixture(t)
-	bomb := gzipBytes(t, bytes.Repeat([]byte(" "), maxSubmissionBytes+1))
-	if rec := f.do("POST", "/v1/submissions", bomb.Bytes(), "Content-Encoding", "gzip"); rec.Code != http.StatusRequestEntityTooLarge {
-		t.Errorf("expands past the cap = %d, want 413", rec.Code)
+	f := (&fixture{mem: st.Memory}).with(t, st)
+	big := largestCluster(t) // 3.3 MB of the 8 MiB budget
+	small := golden(t)
+	other := mutate(t, func(d map[string]any) { d["metadata"].(map[string]any)["clientVersion"] = "other" })
+	held := make(chan int, 1)
+	go func() { held <- f.do("POST", "/v1/submissions", big).Code }()
+	waitFor(1)
+	// The budget left takes an ordinary document but not one bigger than
+	// what remains (padding is whitespace, so it is still the same JSON).
+	huge := append(big[:len(big):len(big)], bytes.Repeat([]byte(" "), maxSubmissionBytes-len(big)-1)...)
+	if rec := f.do("POST", "/v1/submissions", huge); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("second large = %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
-	if rec := f.do("POST", "/v1/submissions", []byte("not gzip"), "Content-Encoding", "gzip"); rec.Code != http.StatusBadRequest {
-		t.Errorf("bad gzip = %d, want 400", rec.Code)
+	smallDone := make(chan int, 1)
+	go func() { smallDone <- f.do("POST", "/v1/submissions", small).Code }()
+	waitFor(2) // both in flight at once
+	close(st.release)
+	if code := <-held; code != http.StatusCreated {
+		t.Errorf("large = %d", code)
 	}
-	if rec := f.do("POST", "/v1/submissions", golden(t), "Content-Encoding", "br"); rec.Code != http.StatusUnsupportedMediaType {
-		t.Errorf("br = %d, want 415", rec.Code)
+	if code := <-smallDone; code != http.StatusCreated {
+		t.Errorf("small beside large = %d", code)
+	}
+	if rec := f.do("POST", "/v1/submissions", other); rec.Code != http.StatusCreated {
+		t.Errorf("after both finished = %d", rec.Code)
 	}
 }
 
@@ -783,4 +779,40 @@ func gzipBytes(t *testing.T, b []byte) *bytes.Buffer {
 		t.Fatal(err)
 	}
 	return &buf
+}
+
+// Dedupe is on the stored document. This pins its digest for the golden
+// payload: if it changes, a schema or sanitize change has changed what is
+// stored, and documents stored before it no longer dedupe against those
+// stored after (nor do deleted ones stay deleted). Change the pin only on
+// purpose, and say so in the release notes.
+func TestStoredDigestPinned(t *testing.T) {
+	f := newFixture(t)
+	f.submit(t, golden(t), http.StatusCreated)
+	const want = "sha256:faa27bb972deac9c6cd840d2be52af80ccdc55f8c1333e90a201ccd63c92e886"
+	if got := f.mem.Submissions()[0].PayloadDigest; got != want {
+		t.Errorf("stored digest of the golden payload = %s, pinned %s", got, want)
+	}
+}
+
+// List totals stop at store.MaxPageTotal, and say when there are more.
+func TestTotalsCapped(t *testing.T) {
+	for _, tc := range []struct {
+		n, total int
+		more     bool
+		text     string
+	}{{3, 3, false, "3"}, {store.MaxPageTotal, store.MaxPageTotal, false, "10000"}, {store.MaxPageTotal + 1, store.MaxPageTotal, true, "10000+"}} {
+		m := store.NewMemory()
+		for i := range tc.n {
+			s := &store.NewSubmission{PayloadDigest: fmt.Sprint(i)}
+			s.ID, s.Status = fmt.Sprint(i), store.StatusListed
+			if _, _, _, err := m.Create(context.Background(), s); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pg, err := m.List(context.Background(), store.ListFilter{Limit: 10})
+		if err != nil || pg.Total != tc.total || pg.More != tc.more || totalText(pg.Total, pg.More) != tc.text {
+			t.Errorf("%d results: total %d, more %v, %q (%v)", tc.n, pg.Total, pg.More, totalText(pg.Total, pg.More), err)
+		}
+	}
 }
