@@ -159,26 +159,22 @@ footer.site p { margin: .25rem 0; }
 .button:hover { filter: brightness(1.15); }
 .button.disabled { background: transparent; color: var(--muted); border: 1px dashed var(--line); filter: none; }
 
-/* back link on result pages: the ring turns over and the arrow leaves a trail */
+/* back link on result pages: right-aligned on the label's line */
+.result-top { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .75rem; }
+.result-top .label { margin: 0; }
 .back {
-  display: inline-flex; align-items: center; gap: .55rem; margin-bottom: 1.75rem;
+  display: inline-flex; align-items: center; gap: .45rem; margin-left: auto;
   color: var(--muted); text-decoration: none; font: 500 .8rem var(--mono);
 }
 .back:hover, .back:focus-visible { color: var(--fg); }
-.back-ring { width: 30px; height: 30px; fill: none; stroke: var(--line); stroke-width: 1.2; overflow: visible; }
-.back-ring ellipse + ellipse { stroke: var(--accent-fg); opacity: .55; }
-.back-arrow { position: relative; display: inline-block; color: var(--accent-fg); font-size: 1rem; line-height: 1; }
-.back-trail {
-  position: absolute; left: 100%; top: 52%; height: 1px; width: 0;
-  background: linear-gradient(to right, var(--accent-fg), transparent);
-}
+.back-arrow { display: inline-block; color: var(--accent-fg); }
+.back-ring { width: 22px; height: 22px; fill: none; stroke: var(--line); stroke-width: 1.4; }
+.back-ring ellipse + ellipse { stroke: var(--accent-fg); opacity: .5; }
+.back:hover .back-ring, .back:focus-visible .back-ring { stroke: var(--muted); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .back-ring { transition: transform .7s cubic-bezier(.2, .8, .2, 1), stroke .3s; }
-  .back:hover .back-ring, .back:focus-visible .back-ring { transform: rotateX(180deg) rotate(-90deg); stroke: var(--accent-fg); }
-  .back-arrow { transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
-  .back:hover .back-arrow, .back:focus-visible .back-arrow { transform: translateX(-8px); }
-  .back-trail { transition: width .35s cubic-bezier(.2, .8, .2, 1); }
-  .back:hover .back-trail, .back:focus-visible .back-trail { width: 22px; }
+  .back, .back-ring { transition: color .25s ease, stroke .25s ease; }
+  .back-arrow { transition: transform .25s ease; }
+  .back:hover .back-arrow, .back:focus-visible .back-arrow { transform: translateX(-3px); }
   a, .skus a { transition: color .15s, border-color .15s; }
 }
