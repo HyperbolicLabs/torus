@@ -46,13 +46,13 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO submissions (id, payload_digest, received_at, status, sku, gpus_per_node,
 				nodes, host_digest, fabric_digest, nccl_version, driver, cpu_model, memory_bytes,
-				all_reduce_peak_busbw, payload)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+				all_reduce_peak_busbw, payload, cpu_sockets, cpu_cores)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 			ON CONFLICT (payload_digest) DO NOTHING`,
 			s.ID, s.PayloadDigest, s.ReceivedAt, s.Status, s.SKU, s.GPUsPerNode,
 			s.Nodes, s.HostDigest, nullString(s.FabricDigest), s.NCCLVersion, s.Driver,
 			nullString(s.CPUModel), nullInt(s.MemoryBytes), nullFloat(s.AllReducePeakBusBW),
-			string(s.Payload))
+			string(s.Payload), nullInt(int64(s.CPUSockets)), nullInt(int64(s.CPUCores)))
 		if err != nil {
 			return err
 		}
@@ -78,12 +78,13 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 // summaryCols must match scanSummary.
 const summaryCols = `s.id, s.received_at, s.status, s.sku, s.gpus_per_node, s.nodes, s.host_digest,
 	coalesce(s.fabric_digest, ''), s.nccl_version, s.driver, coalesce(s.cpu_model, ''),
-	coalesce(s.memory_bytes, 0), coalesce(s.all_reduce_peak_busbw, 0)`
+	coalesce(s.memory_bytes, 0), coalesce(s.all_reduce_peak_busbw, 0),
+	coalesce(s.cpu_sockets, 0), coalesce(s.cpu_cores, 0)`
 
 func summaryDest(s *Summary) []any {
 	return []any{&s.ID, &s.ReceivedAt, &s.Status, &s.SKU, &s.GPUsPerNode, &s.Nodes,
 		&s.HostDigest, &s.FabricDigest, &s.NCCLVersion, &s.Driver, &s.CPUModel,
-		&s.MemoryBytes, &s.AllReducePeakBusBW}
+		&s.MemoryBytes, &s.AllReducePeakBusBW, &s.CPUSockets, &s.CPUCores}
 }
 
 func (p *Postgres) Get(ctx context.Context, id string) (*Result, error) {

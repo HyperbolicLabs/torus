@@ -44,8 +44,10 @@ type Summary struct {
 	FabricDigest       string // server re-keyed
 	NCCLVersion        string
 	Driver             string
-	CPUModel           string
-	MemoryBytes        int64
+	CPUModel           string // display name; empty when the submitter hid it
+	CPUSockets         int
+	CPUCores           int     // physical cores across all sockets
+	MemoryBytes        int64   // 0 when the submitter hid it
 	AllReducePeakBusBW float64 // GB/s, recomputed by the server from rows
 }
 

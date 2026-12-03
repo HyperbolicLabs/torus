@@ -115,6 +115,8 @@ type ResultCard struct {
 	NCCLVersion        string    `json:"ncclVersion"`
 	Driver             string    `json:"driver"`
 	CPUModel           string    `json:"cpuModel,omitempty"`
+	CPUSockets         int       `json:"cpuSockets,omitempty"`
+	CPUCores           int       `json:"cpuCores,omitempty"`
 	MemoryBytes        int64     `json:"memoryBytes,omitempty"`
 	AllReducePeakBusBW float64   `json:"allReducePeakBusBwGBps"`
 	URL                string    `json:"url"`
@@ -194,7 +196,8 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		ns.FabricDigest = h.keys.public("f", sub.Fabric.Digest)
 	}
 	if c := sub.Hosts[0].CPU; c != nil {
-		ns.CPUModel = c.Model
+		ns.CPUModel = cpuName(c)
+		ns.CPUSockets, ns.CPUCores = c.Sockets, c.Cores
 	}
 	if m := sub.Hosts[0].Memory; m != nil {
 		ns.MemoryBytes = m.TotalBytes
@@ -263,6 +266,8 @@ func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
 			NCCLVersion:        s.NCCLVersion,
 			Driver:             s.Driver,
 			CPUModel:           s.CPUModel,
+			CPUSockets:         s.CPUSockets,
+			CPUCores:           s.CPUCores,
 			MemoryBytes:        s.MemoryBytes,
 			AllReducePeakBusBW: s.AllReducePeakBusBW,
 			URL:                h.resultURL(r, s.ID),

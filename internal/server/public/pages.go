@@ -27,6 +27,7 @@ var funcs = template.FuncMap{
 		return fmt.Sprintf("%.1f", v)
 	},
 	"bytes": humanBytes,
+	"mem":   memSize,
 	"date":  func(t time.Time) string { return t.UTC().Format("2006-01-02") },
 	"time":  func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") },
 }
@@ -90,6 +91,9 @@ type resultView struct {
 	Bound    float64
 	Labels   map[string]string
 	JSONPath string
+	CPU      *v1alpha1.CPU // nil when the submitter hid it
+	Charts   []chart
+	Tables   []sizeTable
 }
 
 func (h *handler) resultPage(w http.ResponseWriter, r *http.Request) {
@@ -114,9 +118,14 @@ func (h *handler) resultPage(w http.ResponseWriter, r *http.Request) {
 		Bound:    intraNodeBusBW[res.SKU],
 		JSONPath: "/v1/results/" + res.ID,
 	}
-	if len(sub.Hosts) > 0 && len(sub.Hosts[0].GPUs) > 0 {
-		v.Product = sub.Hosts[0].GPUs[0].Product
+	if len(sub.Hosts) > 0 {
+		if len(sub.Hosts[0].GPUs) > 0 {
+			v.Product = sub.Hosts[0].GPUs[0].Product
+		}
+		v.CPU = sub.Hosts[0].CPU
 	}
+	v.Charts = sizeCharts(sub.Runs, res.Nodes)
+	v.Tables = sizeTables(sub.Runs, res.Nodes)
 	for _, run := range sub.Runs {
 		pk := peakOf(run)
 		v.Runs = append(v.Runs, runView{
@@ -200,4 +209,17 @@ func humanBytes(n int64) string {
 		return fmt.Sprintf("%.0f %ciB", v, "KMGTPE"[exp])
 	}
 	return fmt.Sprintf("%.1f %ciB", v, "KMGTPE"[exp])
+}
+
+// memSize shows installed memory as people quote it. The kernel reports a
+// little less than what is installed, so round to two significant figures.
+func memSize(n int64) string {
+	if n <= 0 {
+		return ""
+	}
+	gib := float64(n) / (1 << 30)
+	if gib >= 1000 {
+		return fmt.Sprintf("%.1f TiB", gib/1024)
+	}
+	return fmt.Sprintf("%.0f GiB", gib)
 }
