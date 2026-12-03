@@ -2,12 +2,15 @@ package public
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/HyperbolicLabs/torus/internal/share"
@@ -17,6 +20,7 @@ import (
 )
 
 var funcs = template.FuncMap{
+	"asset": asset,
 	"gbps": func(v float64) string {
 		if v <= 0 {
 			return "–"
@@ -251,10 +255,50 @@ func (h *handler) pageError(w http.ResponseWriter, r *http.Request, err error) {
 	w.Write(buf.Bytes())
 }
 
+// assetVersions maps each static file to a short hash of its content.
+// Pages link assets as /static/NAME?v=HASH, so a deploy that changes a file
+// changes its URL and no cache keeps serving the old copy.
+var assetVersions = hashAssets(web.Static)
+
+func hashAssets(fsys fs.FS) map[string]string {
+	v := map[string]string{}
+	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(fsys, path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(b)
+		v[path] = hex.EncodeToString(sum[:6])
+		return nil
+	})
+	if err != nil {
+		panic(fmt.Sprintf("hash static assets: %v", err))
+	}
+	return v
+}
+
+// asset is the versioned URL of a static file, for templates.
+func asset(name string) (string, error) {
+	v, ok := assetVersions[name]
+	if !ok {
+		return "", fmt.Errorf("unknown static asset %q", name)
+	}
+	return "/static/" + name + "?v=" + v, nil
+}
+
 func staticHandler(fsys fs.FS) http.Handler {
 	files := http.StripPrefix("/static/", http.FileServerFS(fsys))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		name := strings.TrimPrefix(r.URL.Path, "/static/")
+		if v := r.URL.Query().Get("v"); v != "" && v == assetVersions[name] {
+			// The URL names this exact content, so it never changes.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
 		files.ServeHTTP(w, r)
 	})
 }

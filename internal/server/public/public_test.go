@@ -446,3 +446,24 @@ func TestDocsPage(t *testing.T) {
 		t.Error("docs commands must not take their site from the Host header")
 	}
 }
+
+func TestVersionedAssets(t *testing.T) {
+	f := newFixture(t)
+	page := f.do("GET", "/docs", nil).Body.String()
+	url, err := asset("style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page, `href="`+url+`"`) {
+		t.Fatalf("page does not link %s", url)
+	}
+	if got := f.do("GET", url, nil).Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
+		t.Errorf("versioned asset Cache-Control = %q, want immutable", got)
+	}
+	if got := f.do("GET", "/static/style.css?v=stale", nil).Header().Get("Cache-Control"); got != "public, max-age=3600" {
+		t.Errorf("stale version Cache-Control = %q, want the short cache", got)
+	}
+	if _, err := asset("missing.css"); err == nil {
+		t.Error("an unknown asset must fail template rendering")
+	}
+}
