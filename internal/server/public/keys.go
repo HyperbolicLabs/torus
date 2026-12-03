@@ -129,7 +129,7 @@ func (k keys) sanitize(raw []byte) ([]byte, map[string]string, error) {
 		if env, ok := m["environment"].(map[string]any); ok {
 			if vars, ok := env["ncclVariables"].(map[string]any); ok {
 				for name, val := range vars {
-					if _, isString := val.(string); !isString || !ncclVariableAllowed(name) {
+					if v, isString := val.(string); !isString || !ncclVariablePublic(name, v) {
 						vars[name] = redacted
 					}
 				}
