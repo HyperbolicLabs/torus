@@ -437,9 +437,7 @@ func cors(f http.HandlerFunc) http.Handler {
 // newID returns 128 random bits as 26 lowercase base32 characters, so a
 // result's URL can't be guessed.
 func newID() string {
-	var b [16]byte
-	rand.Read(b[:]) // never fails on supported platforms
-	return b32lower(b[:])
+	return strings.ToLower(rand.Text())
 }
 
 func newManageToken() string {

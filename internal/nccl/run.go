@@ -42,6 +42,7 @@ type Config struct {
 // pinned build are directly comparable; others are labelled as such.
 type Source string
 
+// Sources of nccl-tests binaries.
 const (
 	SourcePinned Source = "pinned" // TestsRef, built by torus
 	SourcePath   Source = "path"   // found on $PATH
@@ -86,12 +87,12 @@ func buildPinned(ctx context.Context, cacheDir string, logw io.Writer) (string, 
 	}
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintf(logw, "fetching nccl-tests %s\n", TestsRef)
-		if err := runCmd(ctx, logw, "", "git", "clone", "--quiet", "--depth=1", "--branch", TestsRef, testsRepo, src); err != nil {
+		if err := runCmd(ctx, "", "git", "clone", "--quiet", "--depth=1", "--branch", TestsRef, testsRepo, src); err != nil {
 			return "", err
 		}
 	}
 	fmt.Fprintf(logw, "building nccl-tests %s (one time, cached in %s)\n", TestsRef, src)
-	if err := runCmd(ctx, logw, src, "make", "-j", "MPI=0", "CUDA_HOME="+cuda); err != nil {
+	if err := runCmd(ctx, src, "make", "-j", "MPI=0", "CUDA_HOME="+cuda); err != nil {
 		return "", err
 	}
 	return bin, checkBin(bin)
@@ -115,7 +116,7 @@ func checkBin(dir string) error {
 	return err
 }
 
-func runCmd(ctx context.Context, logw io.Writer, dir, name string, args ...string) error {
+func runCmd(ctx context.Context, dir, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	var buf bytes.Buffer

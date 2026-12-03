@@ -49,7 +49,7 @@ type fixture struct {
 	now time.Time
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(_ *testing.T) *fixture {
 	f := &fixture{mem: store.NewMemory(), now: time.Date(2026, 12, 3, 6, 0, 0, 0, time.UTC)}
 	f.h = New(f.mem, Config{
 		BaseURL: baseURL,
@@ -102,7 +102,9 @@ func TestSubmitListAndRender(t *testing.T) {
 	// List.
 	rec := f.do("GET", "/v1/results", nil)
 	var list struct{ Items []ResultCard }
-	json.Unmarshal(rec.Body.Bytes(), &list)
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
 	if len(list.Items) != 1 {
 		t.Fatalf("list: %s", rec.Body)
 	}
@@ -387,7 +389,9 @@ func TestListFilters(t *testing.T) {
 		}
 	}
 	var list struct{ Total int }
-	json.Unmarshal(f.do("GET", "/v1/results?nodes=2", nil).Body.Bytes(), &list)
+	if err := json.Unmarshal(f.do("GET", "/v1/results?nodes=2", nil).Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
 	if list.Total != 0 {
 		t.Errorf("nodes=2 matched %d single-node results", list.Total)
 	}

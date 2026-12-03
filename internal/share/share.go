@@ -100,8 +100,10 @@ func Encode(v *View) (string, error) {
 		return "", err
 	}
 	var buf bytes.Buffer
-	zw, _ := flate.NewWriter(&buf, flate.BestCompression)
-	zw.Write(raw)
+	zw, _ := flate.NewWriter(&buf, flate.BestCompression) // valid level: no error
+	if _, err := zw.Write(raw); err != nil {
+		return "", err
+	}
 	if err := zw.Close(); err != nil {
 		return "", err
 	}

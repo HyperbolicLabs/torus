@@ -93,7 +93,9 @@ func run(log *slog.Logger, args []string) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	for _, s := range servers {
-		s.Shutdown(shutdownCtx)
+		if serr := s.Shutdown(shutdownCtx); serr != nil {
+			log.Warn("shutdown", "addr", s.Addr, "err", serr)
+		}
 	}
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil

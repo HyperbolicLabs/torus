@@ -29,7 +29,9 @@ func openTestPostgres(t *testing.T) *Postgres {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Logf("drop test schema: %v", err)
+		}
 		admin.Close(context.Background())
 	})
 	u, err := url.Parse(raw)
@@ -165,8 +167,12 @@ func TestPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	var privRows, actions int
-	p.pool.QueryRow(ctx, `SELECT count(*) FROM submission_private`).Scan(&privRows)
-	p.pool.QueryRow(ctx, `SELECT count(*) FROM admin_actions WHERE actor = 'alice'`).Scan(&actions)
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM submission_private`).Scan(&privRows); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM admin_actions WHERE actor = 'alice'`).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
 	if privRows != 1 || actions != 2 {
 		t.Errorf("private rows = %d (want 1), admin actions = %d (want 2)", privRows, actions)
 	}
