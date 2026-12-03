@@ -4,12 +4,25 @@
 <section class="hero">
   {{template "torus"}}
   <h1 class="pitch">Open GPU benchmarks. One command.</h1>
-  <p class="sub">Runs NVIDIA nccl-tests on your GPU host. Results stay with you: <code>--ui</code> shows them here from a link that is never uploaded, <code>--submit</code> publishes them.</p>
+  <p class="sub">Runs NVIDIA nccl-tests on your GPU host. Results stay with you and open here from a link that is never uploaded. Publishing is one flag.</p>
   <div class="cmd">
     <p class="label">Run on a GPU host</p>
     <div class="cmd-row">
       <pre><code id="cmd">{{.Command}}</code></pre>
       <button type="button" class="copy" data-copy="#cmd" hidden>Copy</button>
+    </div>
+  </div>
+  <div class="cmd publish">
+    <p class="label">Publish a result</p>
+    <p class="how">With the run: add <code>--submit</code></p>
+    <div class="cmd-row">
+      <pre><code id="cmd-submit">{{.Publish}}</code></pre>
+      <button type="button" class="copy" data-copy="#cmd-submit" hidden>Copy</button>
+    </div>
+    <p class="how">A run you already did: <code>torus submit</code> with the file it saved (the run prints the path)</p>
+    <div class="cmd-row">
+      <pre><code id="cmd-saved">{{.Saved}}</code></pre>
+      <button type="button" class="copy" data-copy="#cmd-saved" hidden>Copy</button>
     </div>
   </div>
 </section>
