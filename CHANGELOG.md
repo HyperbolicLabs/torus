@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/HyperbolicLabs/torus/compare/v0.1.2...v0.2.0) (2026-12-03)
+
+
+### Features
+
+* **web:** /docs page covering the CLI, results, API and self-hosting ([#16](https://github.com/HyperbolicLabs/torus/issues/16)) ([55ee467](https://github.com/HyperbolicLabs/torus/commit/55ee467e8419e99624cdfc3a7822b95490368ca3))
+* **web:** tighter docs with reference tables; shorter hero subtitle ([#20](https://github.com/HyperbolicLabs/torus/issues/20)) ([23a65a8](https://github.com/HyperbolicLabs/torus/commit/23a65a8165bc9b396065a997770f9ed937a0b732))
+
 ## [0.1.2](https://github.com/HyperbolicLabs/torus/compare/v0.1.1...v0.1.2) (2026-12-03)
 
 
