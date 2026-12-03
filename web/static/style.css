@@ -70,7 +70,8 @@ header.site {
 .brand { display: flex; flex-direction: column; line-height: 1.1; }
 .wordmark { font-weight: 600; font-size: 1.25rem; letter-spacing: -.02em; text-decoration: none; }
 .hosted { font: 400 .7rem var(--mono); color: var(--muted); text-decoration: none; margin-top: .2rem; }
-.hosted:hover { color: var(--accent-fg); }
+.hosted .brand-name { color: var(--accent-fg); }
+.hosted:hover { color: var(--fg); }
 header nav a { margin-left: 1.25rem; font-size: .875rem; color: var(--muted); text-decoration: none; }
 header nav a:hover { color: var(--fg); }
 
