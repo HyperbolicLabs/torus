@@ -60,10 +60,14 @@ type Owner struct {
 	Name string `json:"name"`
 }
 
-// String is "Acme Labs (org)".
+// String is "Acme Labs (org)", or "Ada Lovelace (personal)" for the
+// user's own account.
 func (o Owner) String() string {
-	if o.Kind == "" {
+	switch o.Kind {
+	case "":
 		return o.Name
+	case "user":
+		return o.Name + " (personal)"
 	}
 	return o.Name + " (" + o.Kind + ")"
 }

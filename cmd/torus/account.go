@@ -169,7 +169,13 @@ func whoamiCmd(ctx context.Context, args []string) error {
 	if account == "" || cred.User.ID != me.UserID {
 		account = me.UserID
 	}
-	owner := "Personal (user)"
+	// The name the site gave at sign-in, when it is still the personal
+	// account; "Personal" otherwise.
+	owner := "Personal"
+	if cred.Owner.Kind == "user" && cred.Owner.Name != "" && cred.User.ID == me.UserID {
+		owner = cred.Owner.Name
+	}
+	owner += " (personal)"
 	if me.Org != nil {
 		owner = me.Org.Name + " (org"
 		if me.Org.Role != "" {

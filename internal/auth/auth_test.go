@@ -309,3 +309,15 @@ func countPath(reqs []authtest.Request, path string) int {
 	}
 	return n
 }
+
+func TestOwnerString(t *testing.T) {
+	for o, want := range map[auth.Owner]string{
+		{Kind: "user", Name: "Ada Lovelace"}: "Ada Lovelace (personal)",
+		{Kind: "org", Name: "Acme Labs"}:     "Acme Labs (org)",
+		{Name: "Acme Labs"}:                  "Acme Labs",
+	} {
+		if got := o.String(); got != want {
+			t.Errorf("%+v.String() = %q, want %q", o, got, want)
+		}
+	}
+}
