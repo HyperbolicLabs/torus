@@ -14,7 +14,7 @@ and the JSON Schema is in [`api/openapi.yaml`](../api/openapi.yaml)
   "metadata":    { "clientVersion": "0.1.0", "startedAt": "...", "finishedAt": "...", "labels": { "rack": "a12" } },
   "hosts":       [ { "digest": "sha256:...", "components": [...], "gpus": [...], "nics": [...], "cpu": {...}, "memory": {...}, "topology": "..." } ],
   "fabric":      { "digest": "sha256:...", "nodes": 2, "discovery": "hostfile" },   // multi-node only
-  "environment": { "kernel": "...", "os": "...", "driver": "580.178.04", "cuda": "13.0", "ncclVersion": "2.27.3", "ncclTestsSource": "pinned", ... },
+  "environment": { "kernel": "...", "os": "...", "driver": "580.178.04", "cuda": "13.0", "ncclVersion": "2.27.3", "ncclTestsSource": "path", ... },
   "runs":        [ { "op": "all_reduce", "scope": "fabric", "ranks": 16, "nodes": 2, "rows": [...], "peakBusBwGBps": 0, ... } ]
 }
 ```
@@ -32,10 +32,12 @@ and the JSON Schema is in [`api/openapi.yaml`](../api/openapi.yaml)
   apart from a slow host. `rows` mirror the nccl-tests table line by line;
   the server recomputes `avgBusBwGBps` and `peakBusBwGBps` from them and
   never trusts the client's summaries.
-- **`ncclTestsSource`** is `pinned` (the build torus ships), `path` (found on
-  `PATH`) or `custom` (`--nccl-tests-dir`). Only `pinned` runs count toward
-  headline per-SKU numbers, so results from different nccl-tests builds are
-  not mixed.
+- **`ncclTestsSource`** is where the CLI found nccl-tests: `custom`
+  (`--nccl-tests-dir`), `env` (`$TORUS_NCCL_TESTS_DIR`), `path` (on `PATH`)
+  or `discovered` (a common build directory). CLIs before 0.8 built nccl-tests
+  themselves and reported `pinned`. torus doesn't choose the nccl-tests
+  version: `ncclTestsVersion` records the one that ran, and results should be
+  compared by it.
 
 ## Identity digests
 

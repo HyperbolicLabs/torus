@@ -1,7 +1,6 @@
 package nccl
 
 import (
-	"context"
 	"debug/elf"
 	"errors"
 	"fmt"
@@ -11,6 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 )
+
+// EnvTestsDir names the environment variable that points torus at a
+// directory of nccl-tests binaries, like --nccl-tests-dir.
+const EnvTestsDir = "TORUS_NCCL_TESTS_DIR"
 
 // Build is a directory of nccl-tests binaries and what torus learned about
 // them by inspecting all_reduce_perf.
@@ -25,38 +28,54 @@ type Build struct {
 
 // ResolveOptions says what the run needs from nccl-tests.
 type ResolveOptions struct {
-	Dir      string // --nccl-tests-dir; used as given, or the run fails
-	CacheDir string // where the pinned build lives
+	Dir string // --nccl-tests-dir; used as given, or the run fails
 	// NeedMPI is set for runs across hosts: only an MPI build can bootstrap
 	// ranks on more than one node.
 	NeedMPI bool
 	Log     io.Writer
 }
 
-// Resolve picks the nccl-tests build for a run. An explicit directory is
-// used as given. Otherwise it prefers the pinned release, built by torus
-// with or without MPI as the run needs, and falls back to nccl-tests on
-// $PATH. Each candidate is inspected, not assumed: one that cannot serve
-// the run is skipped with its reason, and if none can, the error lists
-// every reason.
-func Resolve(ctx context.Context, o ResolveOptions) (Build, error) {
+// Resolve finds the nccl-tests build for a run. torus never fetches or
+// builds nccl-tests: it uses the binaries the host already has, and which
+// version they are is the user's choice, recorded with the result.
+//
+// A directory named by --nccl-tests-dir or $TORUS_NCCL_TESTS_DIR is used as
+// given, or the run fails. Otherwise all_reduce_perf on $PATH, then the
+// places nccl-tests is commonly built (knownDirs). Each candidate is
+// inspected, not assumed: one that cannot serve the run is skipped with its
+// reason, and if none can, the error says where torus looked and how to
+// build nccl-tests.
+func Resolve(o ResolveOptions) (Build, error) {
 	return resolver{
 		ResolveOptions: o,
+		getenv:         os.Getenv,
 		lookPath:       exec.LookPath,
+		homeDir:        os.UserHomeDir,
 		inspect:        inspect,
-		buildPinned: func(mpi bool) (string, error) {
-			return buildPinned(ctx, o.CacheDir, mpi, o.Log)
-		},
 	}.resolve()
 }
 
-// resolver holds Resolve's selection logic, apart from the filesystem and
-// the compiler, so tests can drive it.
+// resolver holds Resolve's selection logic, apart from the environment and
+// the filesystem, so tests can drive it.
 type resolver struct {
 	ResolveOptions
-	lookPath    func(file string) (string, error)
-	inspect     func(dir string) (mpi bool, err error)
-	buildPinned func(mpi bool) (dir string, err error)
+	getenv   func(string) string
+	lookPath func(file string) (string, error)
+	homeDir  func() (string, error)
+	// inspect reports whether dir holds a usable all_reduce_perf and
+	// whether it links MPI; os.ErrNotExist when there is none.
+	inspect func(dir string) (mpi bool, err error)
+}
+
+// knownDirs are where nccl-tests is commonly built or installed: the
+// nccl-tests Makefile's default build/ under the usual checkout locations.
+// "~" is the user's home directory.
+var knownDirs = []string{
+	"/usr/local/nccl-tests/build",
+	"/usr/local/nccl-tests",
+	"/opt/nccl-tests/build",
+	"/opt/nccl-tests",
+	"~/nccl-tests/build",
 }
 
 func (r resolver) resolve() (Build, error) {
@@ -70,27 +89,43 @@ func (r resolver) resolve() (Build, error) {
 		}
 		return b, nil
 	}
-	var skipped []string
-	dir, err := r.buildPinned(r.NeedMPI)
-	if err == nil {
-		b, cerr := r.candidate(dir, SourcePinned)
-		if cerr == nil {
-			return b, nil
+	if d := r.getenv(EnvTestsDir); d != "" {
+		b, err := r.candidate(d, SourceEnv)
+		if err != nil {
+			return Build{}, fmt.Errorf("%s=%s: %w", EnvTestsDir, d, err)
 		}
-		err = cerr
+		return b, nil
 	}
-	skipped = append(skipped, "pinned build "+TestsRef+": "+firstLine(err))
+
+	var looked, skipped []string
 	if p, err := r.lookPath("all_reduce_perf"); err == nil {
-		b, err := r.candidate(filepath.Dir(p), SourcePath)
+		dir := filepath.Dir(p)
+		b, err := r.candidate(dir, SourcePath)
 		if err == nil {
-			fmt.Fprintf(r.Log, "using nccl-tests from %s (%s)\n", b.Dir, skipped[0])
+			fmt.Fprintf(r.Log, "using nccl-tests from %s (on $PATH)\n", dir)
 			return b, nil
 		}
-		skipped = append(skipped, "$PATH "+filepath.Dir(p)+": "+err.Error())
+		skipped = append(skipped, dir+": "+err.Error())
 	} else {
-		skipped = append(skipped, "$PATH: no all_reduce_perf")
+		looked = append(looked, "$PATH")
 	}
-	return Build{}, fmt.Errorf("no usable nccl-tests:\n  %s\npass --nccl-tests-dir to use a build of your own", strings.Join(skipped, "\n  "))
+	for _, d := range knownDirs {
+		dir := r.expand(d)
+		if dir == "" {
+			continue
+		}
+		b, err := r.candidate(dir, SourceDiscovered)
+		if err == nil {
+			fmt.Fprintf(r.Log, "using nccl-tests from %s\n", dir)
+			return b, nil
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			looked = append(looked, d)
+		} else {
+			skipped = append(skipped, dir+": "+err.Error())
+		}
+	}
+	return Build{}, r.notFound(looked, skipped)
 }
 
 // candidate inspects dir and checks it can serve the run.
@@ -105,13 +140,51 @@ func (r resolver) candidate(dir string, src Source) (Build, error) {
 	return Build{Dir: dir, Source: src, MPI: mpi}, nil
 }
 
+// expand resolves a leading "~/" to the home directory; "" if there is none.
+func (r resolver) expand(dir string) string {
+	rest, ok := strings.CutPrefix(dir, "~/")
+	if !ok {
+		return dir
+	}
+	home, err := r.homeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, rest)
+}
+
+// notFound explains where torus looked, what it skipped and why, and how
+// to get nccl-tests.
+func (r resolver) notFound(looked, skipped []string) error {
+	var b strings.Builder
+	b.WriteString("nccl-tests not found")
+	if len(looked) > 0 {
+		fmt.Fprintf(&b, " (looked in %s)", strings.Join(looked, ", "))
+	}
+	for _, s := range skipped {
+		b.WriteString("\n  skipped " + s)
+	}
+	b.WriteString("\n\nBuild it (needs CUDA and NCCL's development package, e.g. libnccl-dev):\n")
+	if r.NeedMPI {
+		b.WriteString("  git clone https://github.com/NVIDIA/nccl-tests && make -C nccl-tests -j MPI=1 MPI_HOME=<your MPI prefix>\n")
+	} else {
+		b.WriteString("  git clone https://github.com/NVIDIA/nccl-tests && make -C nccl-tests -j\n")
+	}
+	b.WriteString("then pass --nccl-tests-dir ./nccl-tests/build or set " + EnvTestsDir + ".")
+	if r.NeedMPI {
+		b.WriteString("\nA run across hosts needs the MPI build at the same path on every host.")
+	}
+	return errors.New(b.String())
+}
+
 // inspect reports whether dir's all_reduce_perf links libmpi, reading its
-// ELF dynamic section rather than running it.
+// ELF dynamic section rather than running it. It returns an error wrapping
+// os.ErrNotExist when dir has no all_reduce_perf.
 func inspect(dir string) (bool, error) {
 	path := filepath.Join(dir, "all_reduce_perf")
 	fi, err := os.Stat(path)
 	if err != nil {
-		return false, fmt.Errorf("no all_reduce_perf in %s", dir)
+		return false, fmt.Errorf("no all_reduce_perf in %s: %w", dir, os.ErrNotExist)
 	}
 	if fi.IsDir() || fi.Mode().Perm()&0o111 == 0 {
 		return false, fmt.Errorf("%s is not executable", path)
@@ -138,111 +211,4 @@ func linksMPI(libs []string) bool {
 		}
 	}
 	return false
-}
-
-// buildPinned returns the pinned release built with or without MPI,
-// building it into cacheDir the first time. The two builds live side by
-// side, so a host used for both single- and multi-node runs builds each
-// once.
-func buildPinned(ctx context.Context, cacheDir string, mpi bool, logw io.Writer) (string, error) {
-	src := filepath.Join(cacheDir, "nccl-tests-"+TestsRef)
-	bin, flavor := filepath.Join(src, "build"), "MPI=0"
-	if mpi {
-		bin, flavor = filepath.Join(src, "build-mpi"), "MPI=1"
-	}
-	if _, err := os.Stat(filepath.Join(bin, "all_reduce_perf")); err == nil {
-		return bin, nil
-	}
-	cuda := cudaHome()
-	if cuda == "" {
-		return "", errors.New("no CUDA toolkit (nvcc) found")
-	}
-	nccl := ncclHome(cuda)
-	if nccl == "" {
-		return "", errors.New("NCCL headers (nccl.h) not found: install NCCL's development package (libnccl-dev or libnccl-devel) or set NCCL_HOME")
-	}
-	args := []string{"-j", "CUDA_HOME=" + cuda, "BUILDDIR=" + bin}
-	if nccl != systemPrefix && nccl != "/usr/local" {
-		args = append(args, "NCCL_HOME="+nccl)
-	}
-	if mpi {
-		home := mpiHome()
-		if home == "" {
-			return "", errors.New("MPI headers (mpi.h) not found: install MPI's development package (libopenmpi-dev or openmpi-devel) or set MPI_HOME")
-		}
-		args = append(args, "MPI=1", "MPI_HOME="+home)
-	} else {
-		args = append(args, "MPI=0")
-	}
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
-		return "", err
-	}
-	if _, err := os.Stat(filepath.Join(src, "Makefile")); errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(logw, "fetching nccl-tests %s\n", TestsRef)
-		if err := os.RemoveAll(src); err != nil {
-			return "", err
-		}
-		if err := runCmd(ctx, "", "git", "clone", "--quiet", "--depth=1", "--branch", TestsRef, testsRepo, src); err != nil {
-			return "", err
-		}
-	}
-	fmt.Fprintf(logw, "building nccl-tests %s with %s (one time, cached in %s)\n", TestsRef, flavor, bin)
-	if err := runCmd(ctx, src, "make", args...); err != nil {
-		return "", err
-	}
-	return bin, nil
-}
-
-// systemPrefix is where distribution packages install headers; the
-// nccl-tests Makefile finds them there without help.
-const systemPrefix = "/usr"
-
-func cudaHome() string {
-	if h := os.Getenv("CUDA_HOME"); h != "" {
-		return h
-	}
-	if p, err := exec.LookPath("nvcc"); err == nil {
-		return filepath.Dir(filepath.Dir(p))
-	}
-	if _, err := os.Stat("/usr/local/cuda/bin/nvcc"); err == nil {
-		return "/usr/local/cuda"
-	}
-	return ""
-}
-
-// ncclHome is the prefix whose include/ holds nccl.h: $NCCL_HOME, the CUDA
-// toolkit (NVIDIA's tarballs and some containers put NCCL there), or a
-// prefix the nccl-tests Makefile searches itself (/usr/local, /usr).
-func ncclHome(cuda string) string {
-	for _, p := range []string{os.Getenv("NCCL_HOME"), cuda, "/usr/local", systemPrefix} {
-		if p != "" && exists(filepath.Join(p, "include", "nccl.h")) {
-			return p
-		}
-	}
-	return ""
-}
-
-// mpiHome is the MPI prefix: $MPI_HOME, else the one mpicc reports.
-// Distribution packages keep mpi.h outside /usr/include (Debian:
-// /usr/lib/x86_64-linux-gnu/openmpi/include), so mpicc is asked rather
-// than guessed.
-func mpiHome() string {
-	if h := os.Getenv("MPI_HOME"); h != "" && exists(filepath.Join(h, "include", "mpi.h")) {
-		return h
-	}
-	out, err := exec.Command("mpicc", "--showme:incdirs").Output()
-	if err != nil {
-		return ""
-	}
-	for _, inc := range strings.Fields(string(out)) {
-		if exists(filepath.Join(inc, "mpi.h")) {
-			return filepath.Dir(inc)
-		}
-	}
-	return ""
-}
-
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

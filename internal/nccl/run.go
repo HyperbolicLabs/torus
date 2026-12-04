@@ -14,12 +14,6 @@ import (
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 
-// TestsRef is the nccl-tests release torus builds and reports by default.
-// Pinning one version keeps results comparable across submissions.
-const TestsRef = "v2.22.0"
-
-const testsRepo = "https://github.com/NVIDIA/nccl-tests.git"
-
 // Ops are the collectives torus runs by default.
 var Ops = []string{"all_reduce", "all_gather", "reduce_scatter", "alltoall", "sendrecv"}
 
@@ -66,32 +60,18 @@ func (c Config) warmup() int {
 	return DefaultWarmup(c.Iters, len(c.Hosts))
 }
 
-// Source records where the nccl-tests binaries came from. Results from the
-// pinned build are directly comparable; others are labelled as such.
+// Source records where torus found the nccl-tests binaries. The version
+// they report is recorded with it; torus does not choose one.
 type Source string
 
-// Sources of nccl-tests binaries.
+// Sources of nccl-tests binaries. "pinned", a build torus made itself, is
+// no longer produced but may appear in results from older versions.
 const (
-	SourcePinned Source = "pinned" // TestsRef, built by torus
-	SourcePath   Source = "path"   // found on $PATH
-	SourceCustom Source = "custom" // --nccl-tests-dir
+	SourceCustom     Source = "custom"     // --nccl-tests-dir
+	SourceEnv        Source = "env"        // $TORUS_NCCL_TESTS_DIR
+	SourcePath       Source = "path"       // all_reduce_perf on $PATH
+	SourceDiscovered Source = "discovered" // a well-known build directory
 )
-
-func firstLine(err error) string {
-	s, _, _ := strings.Cut(err.Error(), "\n")
-	return s
-}
-
-func runCmd(ctx context.Context, dir, name string, args ...string) error {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	var buf bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &buf, &buf
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s %v: %w\n%s", name, args, err, tail(buf.Bytes(), 2000))
-	}
-	return nil
-}
 
 func tail(b []byte, n int) []byte {
 	if len(b) > n {

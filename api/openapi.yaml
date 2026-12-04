@@ -709,8 +709,13 @@ components:
           description: The version the nccl-tests binary reports about itself.
         ncclTestsSource:
           type: string
-          enum: [pinned, path, custom]
-          description: Only `pinned` builds count toward headline per-SKU numbers.
+          enum: [custom, env, path, discovered, pinned]
+          description: >-
+            Where the CLI found nccl-tests: `custom` (`--nccl-tests-dir`),
+            `env` (`$TORUS_NCCL_TESTS_DIR`), `path` (`$PATH`) or `discovered`
+            (a common build directory). `pinned` comes from CLIs before 0.8,
+            which built nccl-tests themselves. Compare results by
+            `ncclTestsVersion`.
         virtualized:
           type: string
           description: Output of `systemd-detect-virt`, e.g. `kvm`.

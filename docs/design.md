@@ -208,8 +208,9 @@ previous status. Payloads are never modified, and a submission an operator
 has acted on keeps the operator's decision.
 
 **Headline numbers per SKU** use the median of verified results (falling back
-to registered), and only `ncclTestsSource: pinned` runs, so binaries built
-with different nccl-tests versions aren't mixed.
+to registered), grouped by `ncclTestsVersion`, so binaries built from
+different nccl-tests versions aren't mixed. torus doesn't choose that
+version: it uses the nccl-tests the host has.
 
 ## Data model (Postgres)
 
@@ -306,9 +307,9 @@ end. Findings that changed the design:
 1. The image ships nccl-tests 2.21.1 on PATH. The first prototype used it but
    reported the pinned version. The payload now records the version the
    binary reports and `ncclTestsSource: pinned|path|custom`.
-2. The pinned build failed because the NCCL runtime is present without
-   `nccl.h`. torus now says so and falls back (see "Choosing nccl-tests");
-   prebuilt tarballs would remove the need for headers.
+2. Building a pinned release failed because the NCCL runtime is present
+   without `nccl.h`. torus no longer builds or downloads nccl-tests at all
+   (see "Choosing nccl-tests").
 3. KVM masks the CPU brand (`06/8f`) and there is no DMI board serial in the
    VM, so host identity in VMs relies on GPUs and NICs.
 4. `nvidia-smi topo -m` emits ANSI escapes, which we strip.
@@ -321,15 +322,22 @@ end. Findings that changed the design:
 it. Each candidate is inspected rather than assumed: torus reads
 `all_reduce_perf`'s ELF dynamic section to learn whether it links `libmpi`.
 
-1. `--nccl-tests-dir`, used as given. If it can't serve the run (a plain
-   build for a multi-node run), that is an error, not a fallback.
-2. The pinned release `TestsRef`, built into the cache: `build/` with `MPI=0`
-   for one host, `build-mpi/` with `MPI=1` for runs across hosts. Missing
-   `nvcc`, `nccl.h` or (for MPI) `mpi.h` is reported before `make` runs.
-3. nccl-tests on `$PATH`, labelled `path`.
+torus never fetches or builds nccl-tests: which version runs is the user's
+choice (or their image's), and the result records it.
 
-A candidate that can't serve the run is skipped with its reason; if none
-can, the error lists every reason. Launching follows from the build:
+1. `--nccl-tests-dir`, then `$TORUS_NCCL_TESTS_DIR`, used as given. If it
+   can't serve the run (a plain build for a multi-node run), that is an
+   error, not a fallback.
+2. `all_reduce_perf` on `$PATH`, labelled `path` (NGC containers and images
+   that install nccl-tests).
+3. Common build directories, labelled `discovered`:
+   `/usr/local/nccl-tests/build`, `/usr/local/nccl-tests`,
+   `/opt/nccl-tests/build`, `/opt/nccl-tests`, `~/nccl-tests/build`.
+
+A candidate that can't serve the run is skipped with its reason. If none
+can, torus stops before running anything and says where it looked, what it
+skipped and why, and how to build nccl-tests and point torus at it. A
+download option may come later; it would be opt-in. Launching follows from the build:
 
 | Build | One host | Across hosts |
 |---|---|---|
