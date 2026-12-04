@@ -21,7 +21,7 @@ func TestSizeCharts(t *testing.T) {
 		t.Fatalf("got %d charts, want busbw and latency", len(cs))
 	}
 	for _, c := range cs {
-		if len(c.Series) != 2 || c.Series[0].Op != "all_reduce" || c.Series[0].Slot != 1 {
+		if len(c.Series) != 2 || c.Series[0].Label != "all_reduce" || c.Series[0].Slot != 1 {
 			t.Errorf("%s: fabric series in fixed op order expected, got %+v", c.ID, c.Series)
 		}
 		if c.XTicks[0].Label != "8 B" {

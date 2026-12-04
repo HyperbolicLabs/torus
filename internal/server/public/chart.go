@@ -35,7 +35,7 @@ type tick struct {
 }
 
 type chartSeries struct {
-	Op     string
+	Label  string // a collective on a result page, a result's letter on /compare
 	Slot   int
 	Path   string
 	EndX   float64
@@ -60,6 +60,35 @@ type chart struct {
 	XTicks, YTicks  []tick
 	Series          []chartSeries
 	Hits            []hit
+	// Ref is a reference line (/compare's 100% of the baseline), drawn when
+	// RefLabel is set.
+	RefY     float64
+	RefLabel string
+}
+
+// seriesIn is one line to draw: its label, color slot and rows.
+type seriesIn struct {
+	Label string
+	Slot  int
+	Rows  []v1alpha1.NCCLRow
+}
+
+// yScale picks how a chart's value axis is drawn.
+type yScale struct {
+	Log bool
+	// Around, when set, centers a linear axis on this value and spans the
+	// largest distance from it (at least MinSpan), so small differences
+	// around a reference stay visible. Ref draws a line there.
+	Around, MinSpan float64
+	RefLabel        string
+}
+
+func opSeries(runs []v1alpha1.NCCLRun) []seriesIn {
+	in := make([]seriesIn, len(runs))
+	for i, r := range runs {
+		in[i] = seriesIn{Label: r.Op, Slot: opSlot[r.Op], Rows: r.Rows}
+	}
+	return in
 }
 
 // sizeCharts draws bus bandwidth and latency against message size for the
@@ -72,10 +101,10 @@ func sizeCharts(runs []v1alpha1.NCCLRun, nodes int) []chart {
 	return []chart{
 		build("busbw", "Bus bandwidth by message size",
 			"Out-of-place bus bandwidth in GB/s against message size, one line per collective.",
-			use, func(s v1alpha1.NCCLStat) float64 { return s.BusBW }, false, "GB/s"),
+			opSeries(use), func(s v1alpha1.NCCLStat) float64 { return s.BusBW }, yScale{}, "GB/s"),
 		build("latency", "Latency by message size",
 			"Out-of-place time per operation in microseconds against message size, log scale, one line per collective.",
-			use, func(s v1alpha1.NCCLStat) float64 { return s.TimeUS }, true, "µs"),
+			opSeries(use), func(s v1alpha1.NCCLStat) float64 { return s.TimeUS }, yScale{Log: true}, "µs"),
 	}
 }
 
@@ -108,7 +137,8 @@ func slotOrder(op string) int {
 	return len(opSlot) + 1
 }
 
-func build(id, title, desc string, runs []v1alpha1.NCCLRun, val func(v1alpha1.NCCLStat) float64, logY bool, unit string) chart {
+func build(id, title, desc string, runs []seriesIn, val func(v1alpha1.NCCLStat) float64, ys yScale, unit string) chart {
+	logY := ys.Log
 	c := chart{ID: id, Title: title, Desc: desc, W: chartW, H: chartH, PlotX: padL, PlotY: padT, PlotW: plotW, PlotH: plotH,
 		PlotR: padL + plotW, PlotB: padT + plotH, TickY: padT + plotH + 22, TickX: padL - 10}
 
@@ -144,6 +174,19 @@ func build(id, title, desc string, runs []v1alpha1.NCCLRun, val func(v1alpha1.NC
 		for d := d0; d <= d1; d++ {
 			c.YTicks = append(c.YTicks, tick{y(math.Pow(10, d)), compact(math.Pow(10, d))})
 		}
+	} else if ys.Around > 0 {
+		span := max(ys.MinSpan, math.Abs(hi-ys.Around), math.Abs(ys.Around-lo))
+		top, step := niceScale(span)
+		y0, y1 := max(0, ys.Around-top), ys.Around+top
+		y = func(v float64) float64 { return padT + plotH - (min(max(v, y0), y1)-y0)/(y1-y0)*plotH }
+		for i := 0; i <= maxTicks; i++ {
+			v := y0 + float64(i)*step
+			if v > y1+step/2 {
+				break
+			}
+			c.YTicks = append(c.YTicks, tick{y(v), compact(v)})
+		}
+		c.RefY, c.RefLabel = y(ys.Around), ys.RefLabel
 	} else {
 		top, step := niceScale(hi)
 		y = func(v float64) float64 { return padT + plotH - v/top*plotH }
@@ -168,7 +211,7 @@ func build(id, title, desc string, runs []v1alpha1.NCCLRun, val func(v1alpha1.NC
 	var sizes []int64
 	for _, r := range runs {
 		var b strings.Builder
-		s := chartSeries{Op: r.Op, Slot: opSlot[r.Op]}
+		s := chartSeries{Label: r.Label, Slot: r.Slot}
 		for _, row := range r.Rows {
 			v := val(row.OutOfPlace)
 			if row.SizeBytes <= 0 || v < 0 || (logY && v == 0) {
@@ -180,7 +223,7 @@ func build(id, title, desc string, runs []v1alpha1.NCCLRun, val func(v1alpha1.NC
 			if _, ok := tips[row.SizeBytes]; !ok {
 				sizes = append(sizes, row.SizeBytes)
 			}
-			tips[row.SizeBytes] = append(tips[row.SizeBytes], fmt.Sprintf("%s %s %s", r.Op, readout(v), unit))
+			tips[row.SizeBytes] = append(tips[row.SizeBytes], fmt.Sprintf("%s %s %s", r.Label, readout(v), unit))
 		}
 		if b.Len() > 0 {
 			s.Path, s.LabelY, s.LabelX = b.String(), s.EndY, s.EndX+12

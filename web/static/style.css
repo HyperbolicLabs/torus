@@ -112,7 +112,7 @@ header nav a:hover { color: var(--fg); }
 table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 th, td { padding: .6rem .8rem; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-tbody tr:last-child td { border-bottom: 0; }
+tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 tbody tr:hover { background: var(--panel); }
 .num { text-align: right; }
 /* a short column head with its unit underneath keeps number columns narrow */
@@ -337,3 +337,52 @@ table.full td:first-child a { color: var(--fg); text-decoration-color: var(--acc
   .docs table.ref td { padding: 0; border: 0; }
   .docs table.ref td:last-child { font-size: .875rem; margin-top: .15rem; }
 }
+
+/* /compare: results side by side against the first (A). A result's letter
+   carries its series color; numbers and words stay in the text colors. */
+.cmp-letter {
+  display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem;
+  font: 600 .75rem var(--mono); color: #000; border-radius: 3px;
+}
+.cmp-letter.s1 { background: var(--s1); } .cmp-letter.s2 { background: var(--s2); }
+.cmp-letter.s3 { background: var(--s3); } .cmp-letter.s4 { background: var(--s4); }
+.cmp-cards { list-style: none; padding: 0; margin: 1.25rem 0 1.5rem; display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.cmp-card { border: 1px solid var(--line); background: var(--panel); padding: .8rem .9rem; }
+.cmp-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .45rem; }
+.cmp-base { font: 500 .68rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.cmp-sku { font-weight: 500; font-size: 1.05rem; text-decoration: none; }
+.cmp-sku:hover { text-decoration: underline; }
+.cmp-card .meta { margin-top: .2rem; }
+.cmp-actions { margin: .6rem 0 0; display: flex; gap: 1rem; font: 400 .75rem var(--mono); }
+.cmp-actions a { color: var(--muted); }
+.cmp-actions a:hover { color: var(--accent-fg); }
+.cmp-intro { color: var(--muted); max-width: 62ch; }
+.cmp-table td, .cmp-table th { vertical-align: middle; }
+.delta { display: block; font: 400 .72rem var(--mono); color: var(--fg); margin-top: .15rem; }
+.cmp-diffs .delta { display: inline; margin: 0; font-size: .82rem; }
+.cmp-id { font: 400 .7rem var(--mono); color: var(--muted); margin-left: auto; }
+.delta.faster::before { content: "▲ "; }
+.delta.slower::before { content: "▼ "; }
+.delta.same { color: var(--muted); }
+.cmp-ops { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1.75rem 0 .25rem; }
+.cmp-ops a {
+  font: 500 .75rem var(--mono); padding: .4rem .7rem; border: 1px solid var(--line);
+  color: var(--muted); text-decoration: none; background: var(--panel);
+}
+.cmp-ops a:hover { color: var(--fg); }
+.cmp-ops a[aria-current] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cmp-notes { list-style: none; padding: 0; margin: .75rem 0; display: grid; gap: .75rem; }
+.cmp-notes > li { display: flex; gap: .75rem; align-items: baseline; }
+.cmp-notes ul { list-style: none; padding: 0; margin: 0; font-size: .82rem; display: grid; gap: .2rem; }
+.cmp-add { font: 500 .75rem var(--mono); }
+.chart .ref { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
+.sw.ref { background: none; border-top: 1px dashed var(--muted); height: 0; }
+/* the results list: tick results, then compare them */
+.cmp-pick { width: 1%; padding-right: 0; }
+.cmp-pick input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+.cmp-bar { display: flex; align-items: center; gap: .9rem; margin: .5rem 0; }
+.cmp-bar .button { border: 0; cursor: pointer; }
+.cmp-bar .button:disabled { background: transparent; color: var(--muted); border: 1px dashed var(--line); cursor: default; filter: none; }
+.cmp-bar .meta { display: inline; margin: 0; }
+.cmp-link { margin: .35rem 0 0; font: 400 .8rem var(--mono); }
+table.full td.wrap { white-space: normal; min-width: 9rem; }

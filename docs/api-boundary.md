@@ -62,6 +62,9 @@ the admin API. The server stores no data derived from client IP addresses.
   `/r/{id}`, `/`, `/install.sh`. Responses are explicit types (`ResultCard`,
   `ResultDetail`), never stored rows; `/raw` is the stored redacted,
   re-keyed document.
+- `GET /compare?id=A&id=B…[&op=]`: two to four results side by side against
+  the first, read from the same stored results; unknown or deleted ids are
+  named and skipped. Cached publicly only when every result is listed.
 - Validation the server does itself: labels match `^[A-Za-z0-9._-]{1,63}$`,
   max 8, and no key names a provider or region (reserved until submissions
   are authenticated), else 422. NCCL variables are published as set,
