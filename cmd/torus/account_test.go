@@ -282,3 +282,19 @@ func TestSubmitTokenFromEnv(t *testing.T) {
 		t.Fatalf("--anonymous sent $TORUS_TOKEN: %+v", subs)
 	}
 }
+
+func TestWhoamiPersonal(t *testing.T) {
+	c := newCLI(t)
+	c.fake.Owner = auth.Owner{Kind: "user", Name: "Ada Lovelace"}
+	c.fake.Org = nil
+	c.login()
+	if got := c.out.String() + c.err.String(); !strings.Contains(got, "Ada Lovelace (personal)") {
+		t.Errorf("login output lacks the personal owner:\n%s", got)
+	}
+	if err := c.run("whoami", "--endpoint", c.endpoint); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.out.String(); !strings.Contains(got, "owner    Ada Lovelace (personal)") {
+		t.Errorf("whoami:\n%s", got)
+	}
+}
