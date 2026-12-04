@@ -53,7 +53,7 @@ var (
 // cloned once it has run), only these clones, through handler.page.
 func bindSite(site string) map[*template.Template]*template.Template {
 	bound := map[*template.Template]*template.Template{}
-	for _, t := range []*template.Template{indexTmpl, resultTmpl, resultsTmpl, viewTmpl, docsTmpl, errorTmpl} {
+	for _, t := range pages {
 		c := template.Must(t.Clone())
 		c.Funcs(template.FuncMap{"site": func() string { return site }})
 		bound[t] = c
@@ -66,12 +66,17 @@ func (h *handler) page(t *template.Template) *template.Template {
 	if b, ok := h.pages[t]; ok {
 		return b
 	}
-	panic("public: page template not registered in bindSite")
+	panic("public: page template not made by parsePage")
 }
 
 func parsePage(name string) *template.Template {
-	return template.Must(template.New(name).Funcs(funcs).ParseFS(web.Templates, "layout.html", "torus.html", "chart.html", name))
+	t := template.Must(template.New(name).Funcs(funcs).ParseFS(web.Templates, "layout.html", "torus.html", "chart.html", name))
+	pages = append(pages, t)
+	return t
 }
+
+// pages is every template parsePage made, for bindSite.
+var pages []*template.Template
 
 type indexView struct {
 	Site      string // install.sh is served from Site
