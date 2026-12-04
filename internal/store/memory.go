@@ -176,12 +176,12 @@ func (m *Memory) SKUs(_ context.Context) ([]SKUCount, error) {
 }
 
 // Rank implements Public.
-func (m *Memory) Rank(_ context.Context, sku string, nodes int, busbw float64, excludeID string) (int, int, error) {
+func (m *Memory) Rank(_ context.Context, sku string, gpusPerNode, nodes int, busbw float64, excludeID string) (int, int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var le, total int
 	for _, s := range m.newestFirst(StatusListed) {
-		if s.SKU != sku || s.Nodes != nodes || s.ID == excludeID || s.AllReducePeakBusBW <= 0 {
+		if s.SKU != sku || s.GPUsPerNode != gpusPerNode || s.Nodes != nodes || s.ID == excludeID || s.AllReducePeakBusBW <= 0 {
 			continue
 		}
 		total++

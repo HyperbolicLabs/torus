@@ -52,7 +52,7 @@
   <div class="table-wrap">
   <table class="full">
     <thead><tr>
-      <th scope="col">SKU</th><th scope="col">GPUs × nodes</th>
+      <th scope="col">SKU</th><th scope="col">GPUs × nodes</th><th scope="col">Host</th>
       <th scope="col" class="num">all_reduce<span class="th-sub">peak busbw · GB/s</span></th>
       <th scope="col">CPU</th><th scope="col" class="num">Memory</th>
       <th scope="col" class="opt">NCCL</th><th scope="col" class="opt">Date</th>
@@ -62,8 +62,9 @@
     <tr>
       <td><a href="/r/{{.ID}}">{{.SKU}}<span class="sr"> result from {{date .ReceivedAt}}</span></a></td>
       <td>{{.GPUsPerNode}} × {{.Nodes}}</td>
+      <td>{{if host .Virtualized}}{{host .Virtualized}}{{if eq (host .Virtualized) "VM"}}<span class="meta">{{.Virtualized}}</span>{{end}}{{else}}<span class="withheld">–</span>{{end}}</td>
       <td class="num mono">{{gbps .AllReducePeakBusBW}}</td>
-      <td>{{if .CPUModel}}{{.CPUModel}}{{if .CPUCores}}<span class="meta">{{.CPUCores}} cores{{if gt .CPUSockets 1}} · {{.CPUSockets}} sockets{{end}}</span>{{end}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
+      <td>{{if .CPUModel}}{{.CPUModel}}{{if and .CPUCores (ne (host .Virtualized) "VM")}}<span class="meta">{{.CPUCores}} cores{{if gt .CPUSockets 1}} · {{.CPUSockets}} sockets{{end}}</span>{{end}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="num mono">{{with mem .MemoryBytes}}{{.}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="mono opt">{{.NCCLVersion}}</td>
       <td class="mono opt"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}" data-format="short">{{date .ReceivedAt}}</time></td>

@@ -100,14 +100,14 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO submissions (id, payload_digest, received_at, status, sku, gpus_per_node,
 				nodes, host_digest, fabric_digest, nccl_version, driver, cpu_model, memory_bytes,
-				all_reduce_peak_busbw, payload, cpu_sockets, cpu_cores, notes, rules_version)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+				all_reduce_peak_busbw, payload, cpu_sockets, cpu_cores, notes, rules_version, virtualized)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 			ON CONFLICT (payload_digest) DO NOTHING`,
 			s.ID, s.PayloadDigest, s.ReceivedAt, s.Status, s.SKU, s.GPUsPerNode,
 			s.Nodes, s.HostDigest, nullString(s.FabricDigest), s.NCCLVersion, s.Driver,
 			nullString(s.CPUModel), nullInt(s.MemoryBytes), nullFloat(s.AllReducePeakBusBW),
 			string(s.Payload), nullInt(int64(s.CPUSockets)), nullInt(int64(s.CPUCores)), string(notes),
-			s.RulesVersion)
+			s.RulesVersion, nullString(s.Virtualized))
 		if err != nil {
 			return err
 		}
@@ -129,12 +129,12 @@ func (p *Postgres) Create(ctx context.Context, s *NewSubmission) (id, status str
 const summaryCols = `s.id, s.received_at, s.status, s.sku, s.gpus_per_node, s.nodes, s.host_digest,
 	coalesce(s.fabric_digest, ''), s.nccl_version, s.driver, coalesce(s.cpu_model, ''),
 	coalesce(s.memory_bytes, 0), coalesce(s.all_reduce_peak_busbw, 0),
-	coalesce(s.cpu_sockets, 0), coalesce(s.cpu_cores, 0)`
+	coalesce(s.cpu_sockets, 0), coalesce(s.cpu_cores, 0), coalesce(s.virtualized, '')`
 
 func summaryDest(s *Summary) []any {
 	return []any{&s.ID, &s.ReceivedAt, &s.Status, &s.SKU, &s.GPUsPerNode, &s.Nodes,
 		&s.HostDigest, &s.FabricDigest, &s.NCCLVersion, &s.Driver, &s.CPUModel,
-		&s.MemoryBytes, &s.AllReducePeakBusBW, &s.CPUSockets, &s.CPUCores}
+		&s.MemoryBytes, &s.AllReducePeakBusBW, &s.CPUSockets, &s.CPUCores, &s.Virtualized}
 }
 
 // Get implements Public.
@@ -230,15 +230,15 @@ func (p *Postgres) SKUs(ctx context.Context) ([]SKUCount, error) {
 }
 
 // Rank implements Public.
-func (p *Postgres) Rank(ctx context.Context, sku string, nodes int, busbw float64, excludeID string) (int, int, error) {
+func (p *Postgres) Rank(ctx context.Context, sku string, gpusPerNode, nodes int, busbw float64, excludeID string) (int, int, error) {
 	var le, total int
 	err := p.pool.QueryRow(ctx, `SELECT
-			count(*) FILTER (WHERE all_reduce_peak_busbw <= $3),
+			count(*) FILTER (WHERE all_reduce_peak_busbw <= $4::double precision),
 			count(*)
 		FROM submissions
-		WHERE status = 'listed' AND sku = $1 AND nodes = $2 AND id <> $4
-			AND all_reduce_peak_busbw IS NOT NULL`,
-		sku, nodes, busbw, excludeID).Scan(&le, &total)
+		WHERE status = 'listed' AND sku = $1::text AND gpus_per_node = $2::int AND nodes = $3::int
+			AND id <> $5::text AND all_reduce_peak_busbw IS NOT NULL`,
+		sku, gpusPerNode, nodes, busbw, excludeID).Scan(&le, &total)
 	if err != nil {
 		return 0, 0, fmt.Errorf("rank: %w", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,9 +131,12 @@ func TestPostgres(t *testing.T) {
 	if err != nil || len(skus) != 1 || skus[0] != (SKUCount{"H200-SXM", 2}) {
 		t.Errorf("skus: %+v %v", skus, err)
 	}
-	le, total, err := p.Rank(ctx, "H200-SXM", 1, 470, "b")
+	le, total, err := p.Rank(ctx, "H200-SXM", 8, 1, 470, "b")
 	if err != nil || le != 1 || total != 1 {
 		t.Errorf("rank: %d/%d %v", le, total, err)
+	}
+	if _, total, _ := p.Rank(ctx, "H200-SXM", 2, 1, 470, "x"); total != 0 {
+		t.Errorf("rank mixes GPU counts: 2-GPU cohort has %d 8-GPU results", total)
 	}
 
 	u, err := p.Get(ctx, "u")
@@ -280,6 +284,44 @@ func TestPostgresMemoryFilter(t *testing.T) {
 		pg, err := p.List(ctx, ListFilter{MinMemoryBytes: tc.min, Limit: 10})
 		if err != nil || pg.Total != tc.want {
 			t.Errorf("memory ≥ %d: %d results, err %v; want %d", tc.min, pg.Total, err, tc.want)
+		}
+	}
+}
+
+// virtualized is stored, read back, and backfilled from the document for
+// rows written before the column existed.
+func TestPostgresVirtualized(t *testing.T) {
+	p := openTestPostgres(t)
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	vm := sub("v", "dv", StatusListed, t0, 480)
+	vm.Virtualized = "kvm"
+	old := sub("o", "do", StatusListed, t0.Add(time.Minute), 480)
+	old.Payload = []byte(`{"apiVersion":"torus.hyperbolic.ai/v1alpha1","environment":{"virtualized":" None "},"runs":[]}`)
+	for _, s := range []*NewSubmission{vm, old} {
+		if _, _, _, err := p.Create(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r, err := p.Get(ctx, "v"); err != nil || r.Virtualized != "kvm" {
+		t.Fatalf("stored virtualized: %q %v", r.Virtualized, err)
+	}
+	// "o" stands for a row from before 0005: no column value, only the document.
+	migration, err := migrations.ReadFile("migrations/0005_virtualized.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backfill := string(migration[strings.Index(string(migration), "UPDATE"):])
+	if _, err := p.pool.Exec(ctx, backfill); err != nil {
+		t.Fatal(err)
+	}
+	pg, err := p.List(ctx, ListFilter{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range pg.Items {
+		if s.ID == "o" && s.Virtualized != "none" {
+			t.Errorf("backfilled virtualized = %q, want none (trimmed, lowercased)", s.Virtualized)
 		}
 	}
 }
