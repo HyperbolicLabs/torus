@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0](https://github.com/HyperbolicLabs/torus/compare/v0.7.0...v0.8.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **nccl:** find nccl-tests on the host; never download or build it ([#57](https://github.com/HyperbolicLabs/torus/issues/57))
+
+### Features
+
+* **nccl:** find nccl-tests on the host; never download or build it ([#57](https://github.com/HyperbolicLabs/torus/issues/57)) ([3166876](https://github.com/HyperbolicLabs/torus/commit/3166876f57b9b9c71ba5b1b9aed3b8b2d0c02327))
+
 ## [0.7.0](https://github.com/HyperbolicLabs/torus/compare/v0.6.1...v0.7.0) (2026-12-04)
 
 
