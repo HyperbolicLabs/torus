@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/HyperbolicLabs/torus/compare/v0.6.1...v0.7.0) (2026-12-04)
+
+
+### Miscellaneous Chores
+
+* move the hosted service to a private repository ([#55](https://github.com/HyperbolicLabs/torus/issues/55)) ([22404de](https://github.com/HyperbolicLabs/torus/commit/22404de0575e3da6d3556bad8b0ebdd3bf22859c))
+
 ## [0.6.1](https://github.com/HyperbolicLabs/torus/compare/v0.6.0...v0.6.1) (2026-12-04)
 
 
