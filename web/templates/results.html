@@ -61,7 +61,7 @@
       <td class="num mono">{{with mem .MemoryBytes}}{{.}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="mono">{{.NCCLVersion}}</td>
       <td class="mono">{{.Driver}}</td>
-      <td class="mono"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{date .ReceivedAt}}</time></td>
+      <td class="mono"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}" data-format="date">{{date .ReceivedAt}}</time></td>
     </tr>
     {{end}}
     </tbody>
