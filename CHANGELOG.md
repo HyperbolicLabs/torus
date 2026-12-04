@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/HyperbolicLabs/torus/compare/v0.5.0...v0.6.0) (2026-12-04)
+
+
+### Features
+
+* **web:** VM or bare metal on the lists; rank among the same GPU count ([#48](https://github.com/HyperbolicLabs/torus/issues/48)) ([43df2a1](https://github.com/HyperbolicLabs/torus/commit/43df2a1678d08a99d7f2c2131d0163ed42a3e10a))
+
+
+### Bug Fixes
+
+* **store:** memory filter of 2 GiB or more no longer fails with a 500 ([#47](https://github.com/HyperbolicLabs/torus/issues/47)) ([74929e1](https://github.com/HyperbolicLabs/torus/commit/74929e116bb5bc65d94be2b5dc9e970101af01c3))
+* **web:** header says "hosted by hyperbolic" ([#49](https://github.com/HyperbolicLabs/torus/issues/49)) ([0a0aaf4](https://github.com/HyperbolicLabs/torus/commit/0a0aaf4a7964f8f380d1fcb0d70aae83e8c3cc88))
+
 ## [0.5.0](https://github.com/HyperbolicLabs/torus/compare/v0.4.1...v0.5.0) (2026-12-04)
 
 
