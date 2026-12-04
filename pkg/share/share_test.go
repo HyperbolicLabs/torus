@@ -2,18 +2,15 @@ package share
 
 import (
 	"encoding/json"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
+	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1/schematest"
 )
 
 func TestRoundTrip(t *testing.T) {
-	b, err := os.ReadFile("../../testdata/payloads/h200-sxm-8gpu.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := schematest.Payload("h200-sxm-8gpu.json")
 	var sub v1alpha1.Submission
 	if err := json.Unmarshal(b, &sub); err != nil {
 		t.Fatal(err)

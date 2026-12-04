@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -20,16 +19,14 @@ import (
 
 	"github.com/HyperbolicLabs/torus/internal/store"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
+	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1/schematest"
 )
 
 const baseURL = "https://torus.example"
 
 func golden(t *testing.T) []byte {
 	t.Helper()
-	b, err := os.ReadFile("../../../testdata/payloads/h200-sxm-8gpu.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := schematest.Payload("h200-sxm-8gpu.json")
 	return b
 }
 
@@ -291,10 +288,7 @@ func TestSubmitSingleGPUUnranked(t *testing.T) {
 // The real 2-node result lists, headlined by its fabric all_reduce.
 func TestSubmitMultiNodeListed(t *testing.T) {
 	f := newFixture(t)
-	b, err := os.ReadFile("../../../testdata/payloads/h200-sxm-2x8gpu.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := schematest.Payload("h200-sxm-2x8gpu.json")
 	r := f.submit(t, b, http.StatusCreated)
 	if r.Status != store.StatusListed || len(r.Notes) > 0 {
 		t.Fatalf("status %q, notes %q", r.Status, r.Notes)
@@ -633,10 +627,7 @@ func TestFavicon(t *testing.T) {
 // each with its baseline run: the biggest document torus should produce.
 func largestCluster(t *testing.T) []byte {
 	t.Helper()
-	b, err := os.ReadFile("../../../testdata/payloads/h200-sxm-2x8gpu.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := schematest.Payload("h200-sxm-2x8gpu.json")
 	var d map[string]any
 	if err := json.Unmarshal(b, &d); err != nil {
 		t.Fatal(err)

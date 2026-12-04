@@ -1,6 +1,7 @@
 name: CI
 
-# Every PR and every push to main: formatting, vet, golangci-lint, tests, both binaries,
+# Every PR and every push to main: formatting, vet, golangci-lint, tests,
+# the golden payloads against the API spec, both binaries,
 # the server image (built, not pushed), the goreleaser config and the
 # workflows themselves. Images are published by image.yaml (main) and
 # release.yaml (tags), never from here, so a PR never needs packages: write.
@@ -124,6 +125,24 @@ jobs:
           cache-from: type=gha,scope=torus-server
           cache-to: type=gha,scope=torus-server,mode=max
 
+  # The golden payloads (pkg/schema/v1alpha1/schematest) against the
+  # Submission schema in api/openapi.yaml: the contract the CLI and the
+  # results service are both tested against.
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Validate golden payloads against the spec
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts ajv@8.17.1 ajv-formats@3.0.1 yaml@2.6.1
+          node .github/scripts/validate-payloads.mjs
+
   actionlint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -142,7 +161,7 @@ jobs:
   # Single required check for branch protection.
   gate:
     if: always()
-    needs: [go, goreleaser-check, image, actionlint]
+    needs: [go, api, goreleaser-check, image, actionlint]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
