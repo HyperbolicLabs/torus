@@ -85,7 +85,7 @@ keys. Public IDs, which appear on result pages and in
 `GET /v1/results/{id}/raw`, come from a separate display key, so they can be
 rotated without touching stored identities. Without these secrets, published
 IDs cannot be brute-forced back to serials, and IDs from two different torus
-deployments cannot be linked. A self-hosted server uses its own secrets.
+deployments cannot be linked.
 
 ## What is collected
 
@@ -117,8 +117,7 @@ deployments cannot be linked. A self-hosted server uses its own secrets.
   than `NCCL_*`
 
 The service sees the IP address a submission comes from, as any web server
-does. torus-server does not store it; rate limiting belongs to whatever runs
-in front of the server.
+does. The service does not store it.
 
 ## Versioning
 

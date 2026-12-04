@@ -64,18 +64,16 @@ Signed-off-by: Jane Doe <jane@example.com>
 The server rejects results that beat physics: a result's bus bandwidth must
 be at most 1.05× the theoretical bound for its SKU and link
 (see [docs/design.md](docs/design.md#trust-optional-auth-and-anti-spam)).
-Those bounds live in one table, `intraNodeBusBW` in
-[`internal/server/public/skus.go`](internal/server/public/skus.go), so adding
-a GPU is usually a one-line PR:
+Those bounds live in the hosted service, which is not open source, so open
+an issue rather than a PR:
 
-1. Add an entry keyed by the normalized SKU name the CLI reports (the
-   `sku` field in `torus inventory`, e.g. `H200-SXM`). If the CLI normalizes
-   your GPU wrongly, fix `normalizeSKU` in `internal/collect` too.
-2. The value is the theoretical per-GPU intra-node bus bandwidth in GB/s
-   (NVLink, or PCIe for PCIe cards). Keep it round.
-3. Link the vendor datasheet for the number in the PR description.
-4. If you can, attach a `torus bench --json` payload from real hardware
-   and add it under `pkg/schema/v1alpha1/schematest/payloads/`.
+1. Name the normalized SKU the CLI reports (the `sku` field in
+   `torus inventory`, e.g. `H200-SXM`). If the CLI normalizes your GPU
+   wrongly, fix `normalizeSKU` in `internal/collect` in a PR here.
+2. Give the theoretical per-GPU intra-node bus bandwidth in GB/s (NVLink,
+   or PCIe for PCIe cards), with a link to the vendor datasheet.
+3. If you can, attach a `torus bench --json` payload from real hardware; a
+   PR adding it under `pkg/schema/v1alpha1/schematest/payloads/` is welcome.
 
 ## Changing the submission schema
 

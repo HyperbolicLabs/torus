@@ -23,7 +23,7 @@ main() {
 	repo="HyperbolicLabs/torus"
 	version="${TORUS_VERSION:-latest}"
 	bin_dir="${TORUS_BIN_DIR:-$HOME/.local/bin}"
-	site="${TORUS_SITE:-https://torus.hyperbolic.ai}" # torus-server sets its own URL here
+	site="${TORUS_SITE:-https://torus.hyperbolic.ai}" # the results service sets its own URL here
 
 	case "$(uname -s)" in
 	Linux) os=linux ;;
