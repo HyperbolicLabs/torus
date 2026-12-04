@@ -262,3 +262,24 @@ func TestPostgresReclassify(t *testing.T) {
 		t.Errorf("v2 reclassify: %v %v", updated, err)
 	}
 }
+
+// Memory filters past 2 GiB: the parameter is a bigint, not an int
+// inferred from the literal it is compared with (2^31 bytes overflowed).
+func TestPostgresMemoryFilter(t *testing.T) {
+	p := openTestPostgres(t)
+	ctx := context.Background()
+	big := sub("m", "dm", StatusListed, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), 480)
+	big.MemoryBytes = 2 << 40 // 2 TiB
+	if _, _, _, err := p.Create(ctx, big); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		min  int64
+		want int
+	}{{1 << 30, 1}, {2 << 30, 1}, {512 << 30, 1}, {2 << 40, 1}, {3 << 40, 0}} {
+		pg, err := p.List(ctx, ListFilter{MinMemoryBytes: tc.min, Limit: 10})
+		if err != nil || pg.Total != tc.want {
+			t.Errorf("memory ≥ %d: %d results, err %v; want %d", tc.min, pg.Total, err, tc.want)
+		}
+	}
+}
