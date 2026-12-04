@@ -255,22 +255,21 @@ func (h *handler) resultPage(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if res.AllReducePeakBusBW > 0 {
-		le, total, err := h.st.Rank(r.Context(), res.SKU, res.Nodes, res.AllReducePeakBusBW, res.ID)
+		le, total, err := h.st.Rank(r.Context(), res.SKU, res.GPUsPerNode, res.Nodes, res.AllReducePeakBusBW, res.ID)
 		if err != nil {
 			h.pageError(w, r, err)
 			return
 		}
-		v.Compare = compareLine(res.SKU, res.Nodes, le, total)
+		v.Compare = compareLine(res.SKU, res.GPUsPerNode, res.Nodes, le, total)
 	}
 	setResultCaching(w, res.Status)
 	h.render(w, r, resultTmpl, http.StatusOK, v)
 }
 
-func compareLine(sku string, nodes, atOrBelow, total int) string {
-	where := fmt.Sprintf("on %d node", nodes)
-	if nodes != 1 {
-		where += "s"
-	}
+// compareLine places a result among listed results on the same GPU,
+// GPUs per node and node count: bus bandwidth depends on all three.
+func compareLine(sku string, gpusPerNode, nodes, atOrBelow, total int) string {
+	where := fmt.Sprintf("with %d GPU%s × %d node%s", gpusPerNode, plural(gpusPerNode), nodes, plural(nodes))
 	if total == 0 {
 		return fmt.Sprintf("No other public %s results %s yet. This one sets the baseline.", sku, where)
 	}
@@ -408,4 +407,11 @@ func (h *handler) viewPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	h.render(w, r, viewTmpl, http.StatusOK, struct{ MaxEncoded int }{share.MaxEncoded})
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }

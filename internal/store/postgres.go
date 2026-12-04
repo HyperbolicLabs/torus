@@ -230,15 +230,15 @@ func (p *Postgres) SKUs(ctx context.Context) ([]SKUCount, error) {
 }
 
 // Rank implements Public.
-func (p *Postgres) Rank(ctx context.Context, sku string, nodes int, busbw float64, excludeID string) (int, int, error) {
+func (p *Postgres) Rank(ctx context.Context, sku string, gpusPerNode, nodes int, busbw float64, excludeID string) (int, int, error) {
 	var le, total int
 	err := p.pool.QueryRow(ctx, `SELECT
-			count(*) FILTER (WHERE all_reduce_peak_busbw <= $3),
+			count(*) FILTER (WHERE all_reduce_peak_busbw <= $4::double precision),
 			count(*)
 		FROM submissions
-		WHERE status = 'listed' AND sku = $1 AND nodes = $2 AND id <> $4
-			AND all_reduce_peak_busbw IS NOT NULL`,
-		sku, nodes, busbw, excludeID).Scan(&le, &total)
+		WHERE status = 'listed' AND sku = $1::text AND gpus_per_node = $2::int AND nodes = $3::int
+			AND id <> $5::text AND all_reduce_peak_busbw IS NOT NULL`,
+		sku, gpusPerNode, nodes, busbw, excludeID).Scan(&le, &total)
 	if err != nil {
 		return 0, 0, fmt.Errorf("rank: %w", err)
 	}

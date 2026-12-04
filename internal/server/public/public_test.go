@@ -179,7 +179,7 @@ func TestSubmitListAndRender(t *testing.T) {
 	// Pages.
 	rec = f.do("GET", "/r/"+r.ID, nil)
 	body := rec.Body.String()
-	for _, want := range []string{"H200-SXM", "479.6", "all_gather", "No other public H200-SXM results on 1 node yet", "580.178.04"} {
+	for _, want := range []string{"H200-SXM", "479.6", "all_gather", "No other public H200-SXM results with 8 GPUs × 1 node yet", "580.178.04"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("result page missing %q", want)
 		}
@@ -202,7 +202,7 @@ func TestPercentile(t *testing.T) {
 	f.now = f.now.Add(time.Minute)
 	// A slower second result on the same SKU.
 	second := f.submit(t, scaleSpeed(t, "all_reduce", 0.5), http.StatusCreated)
-	if body := f.do("GET", "/r/"+first.ID, nil).Body.String(); !strings.Contains(body, "at or above 100% of 1 other public H200-SXM result on 1 node") {
+	if body := f.do("GET", "/r/"+first.ID, nil).Body.String(); !strings.Contains(body, "at or above 100% of 1 other public H200-SXM result with 8 GPUs × 1 node") {
 		t.Errorf("first: compare line missing:\n%s", body)
 	}
 	if body := f.do("GET", "/r/"+second.ID, nil).Body.String(); !strings.Contains(body, "at or above 0% of 1") {

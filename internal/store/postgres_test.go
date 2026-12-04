@@ -130,9 +130,12 @@ func TestPostgres(t *testing.T) {
 	if err != nil || len(skus) != 1 || skus[0] != (SKUCount{"H200-SXM", 2}) {
 		t.Errorf("skus: %+v %v", skus, err)
 	}
-	le, total, err := p.Rank(ctx, "H200-SXM", 1, 470, "b")
+	le, total, err := p.Rank(ctx, "H200-SXM", 8, 1, 470, "b")
 	if err != nil || le != 1 || total != 1 {
 		t.Errorf("rank: %d/%d %v", le, total, err)
+	}
+	if _, total, _ := p.Rank(ctx, "H200-SXM", 2, 1, 470, "x"); total != 0 {
+		t.Errorf("rank mixes GPU counts: 2-GPU cohort has %d 8-GPU results", total)
 	}
 
 	u, err := p.Get(ctx, "u")

@@ -169,9 +169,10 @@ type Public interface {
 	// SKUs counts listed submissions per SKU.
 	SKUs(ctx context.Context) ([]SKUCount, error)
 	// Rank compares busbw against the all_reduce peaks of listed results
-	// with the same SKU and node count, excluding excludeID. It returns how
-	// many are <= busbw and how many there are in total.
-	Rank(ctx context.Context, sku string, nodes int, busbw float64, excludeID string) (atOrBelow, total int, err error)
+	// with the same SKU, GPUs per node and node count (bus bandwidth depends
+	// on the topology, not only the GPU), excluding excludeID. It returns
+	// how many are <= busbw and how many there are in total.
+	Rank(ctx context.Context, sku string, gpusPerNode, nodes int, busbw float64, excludeID string) (atOrBelow, total int, err error)
 	// DeleteByOwner deletes a submission whose manage token hashes to
 	// tokenHash, leaving a tombstone.
 	DeleteByOwner(ctx context.Context, id, tokenHash string) error
