@@ -36,6 +36,9 @@ func TestNormalizeSKU(t *testing.T) {
 		{"NVIDIA H200 NVL", true, "H200-NVL"},
 		{"NVIDIA B200", true, "B200-SXM"},
 		{"NVIDIA GB300", true, "GB300-NVL"},
+		// HGX B300 reports its module in the name.
+		{"NVIDIA B300 SXM6 AC", true, "B300-SXM"},
+		{"NVIDIA B300 SXM6 AC", false, "B300-SXM"},
 		{"NVIDIA RTX PRO 6000 Blackwell Server Edition", false, "RTX-PRO-6000"},
 		// Some product names carry the form factor and memory size.
 		{"NVIDIA A100-SXM4-40GB", true, "A100-SXM"},
