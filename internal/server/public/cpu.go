@@ -1,7 +1,7 @@
 package public
 
 import (
-	"github.com/HyperbolicLabs/torus/internal/cpuid"
+	"github.com/HyperbolicLabs/torus/pkg/cpuid"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 

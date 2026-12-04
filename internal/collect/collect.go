@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/HyperbolicLabs/torus/internal/cpuid"
 	"github.com/HyperbolicLabs/torus/internal/identity"
+	"github.com/HyperbolicLabs/torus/pkg/cpuid"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 

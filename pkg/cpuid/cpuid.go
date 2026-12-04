@@ -2,6 +2,9 @@
 // model numbers the kernel reports. Hypervisors often mask the brand string
 // (it reads "06/8f" on some KVM guests) but pass these numbers through, so
 // they are the reliable way to say what a host runs.
+//
+// It is public so the hosted results service can import it. The API is
+// pre-1.0 and may change between minor releases.
 package cpuid
 
 import (

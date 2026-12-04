@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/HyperbolicLabs/torus/internal/share"
 	"github.com/HyperbolicLabs/torus/internal/store"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
+	"github.com/HyperbolicLabs/torus/pkg/share"
 	"github.com/HyperbolicLabs/torus/web"
 )
 

@@ -20,9 +20,9 @@ import (
 	"github.com/HyperbolicLabs/torus/internal/cluster"
 	"github.com/HyperbolicLabs/torus/internal/collect"
 	"github.com/HyperbolicLabs/torus/internal/nccl"
-	"github.com/HyperbolicLabs/torus/internal/share"
 	"github.com/HyperbolicLabs/torus/internal/submit"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
+	"github.com/HyperbolicLabs/torus/pkg/share"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
