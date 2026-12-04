@@ -37,6 +37,10 @@ tags:
     description: Posting and deleting benchmark results.
   - name: results
     description: Reading published results. No authentication.
+  - name: accounts
+    description: |
+      Signing the CLI in with a Hyperbolic account (a device flow the site
+      serves itself) and inspecting or revoking its token.
   - name: service
     description: The install script and health probes.
 paths:
@@ -56,16 +60,20 @@ paths:
         stored.
 
         Authentication is optional. Anonymous submissions are accepted but rate
-        limited. A bearer token is reserved for the future registered tier and
-        is ignored until then.
+        limited. With an account token (`Authorization: Bearer tat_...`, from
+        the device flow) the result is owned by the token's owner, a user or
+        an organization: the response names it in `owner`, carries no
+        `manageToken`, and the owner deletes the result from the website. A
+        token that is expired, revoked or unknown gets a 401; clients should
+        not resubmit anonymously without the user's say-so.
 
         Every submission gets a URL immediately. `status` says whether it is
         on the public list (`listed`) or held back pending checks
-        (`quarantined`, reachable only by its URL). The response's
-        `manageToken` is the only way to delete the submission later; it is
-        returned once, on creation, and never shown again. Posting a document
-        that is already stored returns 200 with its id and status and no
-        `manageToken`.
+        (`quarantined`, reachable only by its URL). For an anonymous
+        submission, the response's `manageToken` is the only way to delete
+        it later; it is returned once, on creation, and never shown again.
+        Posting a document that is already stored returns 200 with its id
+        and status and no `manageToken`.
       security:
         - {}
         - bearerAuth: []
@@ -90,6 +98,12 @@ paths:
                 $ref: "#/components/schemas/SubmissionCreated"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The bearer token is expired, revoked or unknown. Nothing was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "410":
           description: This document was submitted and then deleted; it can't be submitted again.
           content:
@@ -148,6 +162,105 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/device/code:
+    post:
+      tags: [accounts]
+      operationId: createDeviceCode
+      security: []
+      summary: Start a device sign-in
+      description: |
+        Step one of the device flow (the shape of RFC 8628, with JSON bodies
+        instead of form encoding). The CLI shows `user_code` and
+        `verification_uri` (or opens `verification_uri_complete`), where the
+        user signs in, checks the code, and picks the owner the token will
+        act as. `client` describes the machine so that page can show it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceCodeRequest"
+      responses:
+        "200":
+          description: A code to show the user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceCode"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/device/token:
+    post:
+      tags: [accounts]
+      operationId: createDeviceToken
+      security: []
+      summary: Poll for the device sign-in's token
+      description: |
+        Step two: poll every `interval` seconds until the user approves.
+        A 400 names the state in `error`: `authorization_pending` (keep
+        polling), `slow_down` (keep polling, 5 seconds further apart),
+        `access_denied` (the user declined) or `expired_token` (the code
+        expired; start again).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceTokenRequest"
+      responses:
+        "200":
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceToken"
+        "400":
+          description: Not (yet) approved; see `error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceTokenError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /v1/me:
+    get:
+      tags: [accounts]
+      operationId: getMe
+      summary: Who a token belongs to
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The token's user, the organization it acts as (if any) and its expiry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          description: The token is expired, revoked or unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/me/tokens/current:
+    delete:
+      tags: [accounts]
+      operationId: revokeCurrentToken
+      summary: Revoke the token making the request
+      description: Signs out. Clients treat a 401 as already revoked.
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          description: The token is already expired, revoked or unknown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/results:
     get:
       tags: [results]
@@ -320,7 +433,10 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: Reserved for the registered tier (`torus login`). Optional; not yet issued.
+      description: |
+        An account token (`tat_...`) from the device flow (`torus login`).
+        Acts as one owner, a user or an organization. Lapses after 30 days
+        unused and 90 days at most; `DELETE /v1/me/tokens/current` revokes it.
     manageToken:
       type: http
       scheme: bearer
@@ -401,7 +517,122 @@ components:
         manageToken:
           type: string
           pattern: "^tmt_"
-          description: Secret that authorizes `DELETE /v1/submissions/{id}`. Returned only once; store it if you may want to delete the result.
+          description: Secret that authorizes `DELETE /v1/submissions/{id}`. Returned only once, and only for anonymous submissions; store it if you may want to delete the result.
+        owner:
+          $ref: "#/components/schemas/Owner"
+    Owner:
+      type: object
+      description: The account that owns a result, set when the submission carried an account token. Ownership is not part of the submission document.
+      required: [kind, name]
+      properties:
+        kind:
+          type: string
+          enum: [user, org]
+          description: More values may be added.
+        name:
+          type: string
+          description: The organization's name, or `Personal` for a user.
+          examples: [Acme Labs, Personal]
+    DeviceCodeRequest:
+      type: object
+      required: [client]
+      properties:
+        client:
+          type: object
+          description: The machine asking to sign in, shown on the approval page.
+          properties:
+            hostname: {type: string, example: gpu-07}
+            os: {type: string, example: linux}
+            arch: {type: string, example: amd64}
+            version: {type: string, description: The CLI version., example: 0.9.0}
+    DeviceCode:
+      type: object
+      required: [device_code, user_code, verification_uri, expires_in, interval]
+      properties:
+        device_code:
+          type: string
+          description: Secret; the client polls with it.
+        user_code:
+          type: string
+          example: BCDF-GHJK
+        verification_uri:
+          type: string
+          format: uri
+          example: https://torus.hyperbolic.ai/device
+        verification_uri_complete:
+          type: string
+          format: uri
+          example: https://torus.hyperbolic.ai/device?code=BCDF-GHJK
+        expires_in:
+          type: integer
+          description: Seconds until the code expires.
+          example: 600
+        interval:
+          type: integer
+          description: Seconds between polls.
+          example: 5
+    DeviceTokenRequest:
+      type: object
+      required: [device_code]
+      properties:
+        device_code:
+          type: string
+    DeviceToken:
+      type: object
+      required: [access_token, token_type, expires_at, owner, user]
+      properties:
+        access_token:
+          type: string
+          pattern: "^tat_"
+        token_type:
+          type: string
+          const: Bearer
+        expires_at:
+          type: string
+          format: date-time
+        owner:
+          $ref: "#/components/schemas/Owner"
+        user:
+          type: object
+          required: [id]
+          properties:
+            id: {type: string, example: user_123}
+            email: {type: string, format: email}
+    DeviceTokenError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          enum: [authorization_pending, slow_down, access_denied, expired_token]
+          description: Any other value ends the flow.
+        error_description:
+          type: string
+    Me:
+      type: object
+      required: [userId, org, token]
+      properties:
+        userId:
+          type: string
+        org:
+          description: The organization the token acts as; null when it acts as the user.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [id, slug, name, role]
+              properties:
+                id: {type: string}
+                slug: {type: string}
+                name: {type: string}
+                role: {type: string}
+        token:
+          type: object
+          required: [id, expiresAt]
+          properties:
+            id: {type: string}
+            expiresAt:
+              type: string
+              format: date-time
     ResultDetail:
       type: object
       required: [id, submittedAt, status, submission]
