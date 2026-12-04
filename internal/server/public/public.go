@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"log/slog"
 	"net/http"
@@ -79,6 +80,8 @@ type handler struct {
 	// install.sh pointed at it.
 	site    string
 	install []byte
+	// pages are the page templates bound to site; see bindSite.
+	pages map[*template.Template]*template.Template
 }
 
 // New returns the public handler.
@@ -102,6 +105,7 @@ func New(st store.Public, cfg Config) http.Handler {
 		site:       siteURL(cfg.BaseURL),
 	}
 	h.install = installFor(h.site)
+	h.pages = bindSite(h.site)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/submissions", h.submit)
 	mux.HandleFunc("DELETE /v1/submissions/{id}", h.deleteSubmission)

@@ -32,6 +32,10 @@ var funcs = template.FuncMap{
 	"mem":   memSize,
 	"date":  func(t time.Time) string { return t.UTC().Format("2006-01-02") },
 	"time":  func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") },
+	// site is this deployment's URL, for links that must be absolute (the
+	// og:image a link preview fetches). Each handler binds its own; see
+	// bindSite. This one only lets the templates parse.
+	"site": func() string { return defaultSite },
 }
 
 var (
@@ -44,9 +48,35 @@ var (
 	compareTmpl = parsePage("compare.html")
 )
 
-func parsePage(name string) *template.Template {
-	return template.Must(template.New(name).Funcs(funcs).ParseFS(web.Templates, "layout.html", "torus.html", "chart.html", name))
+// bindSite clones every page with site returning this deployment's URL.
+// The parsed pages above are never executed themselves (a template can't be
+// cloned once it has run), only these clones, through handler.page.
+func bindSite(site string) map[*template.Template]*template.Template {
+	bound := map[*template.Template]*template.Template{}
+	for _, t := range pages {
+		c := template.Must(t.Clone())
+		c.Funcs(template.FuncMap{"site": func() string { return site }})
+		bound[t] = c
+	}
+	return bound
 }
+
+// page is t bound to this handler's site.
+func (h *handler) page(t *template.Template) *template.Template {
+	if b, ok := h.pages[t]; ok {
+		return b
+	}
+	panic("public: page template not made by parsePage")
+}
+
+func parsePage(name string) *template.Template {
+	t := template.Must(template.New(name).Funcs(funcs).ParseFS(web.Templates, "layout.html", "torus.html", "chart.html", name))
+	pages = append(pages, t)
+	return t
+}
+
+// pages is every template parsePage made, for bindSite.
+var pages []*template.Template
 
 type indexView struct {
 	Site      string // install.sh is served from Site
@@ -254,7 +284,7 @@ func compareLine(sku string, nodes, atOrBelow, total int) string {
 
 func (h *handler) render(w http.ResponseWriter, r *http.Request, t *template.Template, code int, data any) {
 	var buf bytes.Buffer
-	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
+	if err := h.page(t).ExecuteTemplate(&buf, "layout", data); err != nil {
 		h.pageError(w, r, err)
 		return
 	}
@@ -267,7 +297,7 @@ func (h *handler) pageError(w http.ResponseWriter, r *http.Request, err error) {
 	h.log.Error("page failed", "route", r.Pattern, "err", err) // not the path: see serverError
 	w.Header().Set("Cache-Control", "no-store")
 	var buf bytes.Buffer
-	if errorTmpl.ExecuteTemplate(&buf, "layout", "Something went wrong. Try again shortly.") != nil {
+	if h.page(errorTmpl).ExecuteTemplate(&buf, "layout", "Something went wrong. Try again shortly.") != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
