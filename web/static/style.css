@@ -252,10 +252,13 @@ table.full td:first-child a { color: var(--fg); text-decoration-color: var(--acc
 #mode-ui:checked ~ [data-mode="submit"],
 #mode-submit:checked ~ [data-mode="ui"] { display: none; }
 /* The flag types itself in (max-width below), so it is an inline-block that
-   clips. overflow: clip, not hidden: a box with overflow hidden takes its
-   bottom edge as its baseline and sits low; clip keeps the text's. It also
-   takes the command's size, not the results table's .flag size. */
-.term .flag { color: var(--accent-fg); font-size: inherit; font-weight: 500; display: inline-block; vertical-align: baseline; overflow: clip; white-space: nowrap; }
+   clips. Where a clipping inline-block's baseline is differs by engine:
+   Chrome keeps the text's, WebKit (every iPhone browser) takes the box's
+   bottom edge and raises the flag 6px. Aligning it to the top of the line
+   instead sits it level in both: it is one line in the command's own font
+   and line height. It also takes the command's size, not the results
+   table's .flag size. */
+.term .flag { color: var(--accent-fg); font-size: inherit; font-weight: 500; display: inline-block; vertical-align: top; overflow: clip; white-space: nowrap; }
 .term code::after { content: ""; display: inline-block; width: .55em; height: 1.1em; margin-left: .2em; vertical-align: text-bottom; background: var(--accent-fg); opacity: .8; }
 .mode-note { color: var(--muted); font-size: .85rem; margin: .6rem 0 0; }
 
