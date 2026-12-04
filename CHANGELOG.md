@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/HyperbolicLabs/torus/compare/v0.4.1...v0.5.0) (2026-12-04)
+
+
+### Features
+
+* **web:** compare two to four results side by side ([#45](https://github.com/HyperbolicLabs/torus/issues/45)) ([7705839](https://github.com/HyperbolicLabs/torus/commit/7705839f3abdf0a01cd183fd9572b9bcc7f3724d))
+* **web:** link previews show the torus, and a new home subhead ([#46](https://github.com/HyperbolicLabs/torus/issues/46)) ([f43b681](https://github.com/HyperbolicLabs/torus/commit/f43b6815ab6c9aa2542708641551e7e2efdf33a9))
+
+
+### Bug Fixes
+
+* **web:** show dates in the reader's time zone, shorter in lists ([#43](https://github.com/HyperbolicLabs/torus/issues/43)) ([ec65919](https://github.com/HyperbolicLabs/torus/commit/ec65919d5b21a5cb572b1405edd52a70b415e4b5))
+
 ## [0.4.1](https://github.com/HyperbolicLabs/torus/compare/v0.4.0...v0.4.1) (2026-12-03)
 
 
