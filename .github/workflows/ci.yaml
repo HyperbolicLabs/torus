@@ -1,10 +1,8 @@
 name: CI
 
 # Every PR and every push to main: formatting, vet, golangci-lint, tests,
-# the golden payloads against the API spec, both binaries,
-# the server image (built, not pushed), the goreleaser config and the
-# workflows themselves. Images are published by image.yaml (main) and
-# release.yaml (tags), never from here, so a PR never needs packages: write.
+# the golden payloads against the API spec, the CLI for both arches, the
+# goreleaser config and the workflows themselves.
 
 on:
   # Every PR, including PRs stacked on other PRs.
@@ -64,16 +62,14 @@ jobs:
         run: go test -race -count=1 ./...
 
       # The same static builds the release ships, for both arches.
-      - name: Build torus and torus-server
+      - name: Build torus
         env:
           CGO_ENABLED: "0"
           GOOS: linux
         run: |
           for arch in amd64 arm64; do
-            for cmd in torus torus-server; do
-              GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=ci-${GITHUB_SHA::7}" \
-                -o "bin/${cmd}_linux_${arch}" "./cmd/${cmd}"
-            done
+            GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=ci-${GITHUB_SHA::7}" \
+              -o "bin/torus_linux_${arch}" ./cmd/torus
           done
           ls -l bin/
 
@@ -101,29 +97,6 @@ jobs:
       # The release workflow's staging step, on the snapshot.
       - name: Stage the asset names install.sh expects
         run: .github/scripts/release-assets.sh dist dist/release
-
-  image:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-
-      # Both arches, as image.yaml and release.yaml build them; not pushed.
-      - name: Build server image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: false
-          build-args: |
-            BINARY=torus-server
-            VERSION=ci-${{ github.sha }}
-          cache-from: type=gha,scope=torus-server
-          cache-to: type=gha,scope=torus-server,mode=max
 
   # The golden payloads (pkg/schema/v1alpha1/schematest) against the
   # Submission schema in api/openapi.yaml: the contract the CLI and the
@@ -161,7 +134,7 @@ jobs:
   # Single required check for branch protection.
   gate:
     if: always()
-    needs: [go, api, goreleaser-check, image, actionlint]
+    needs: [go, api, goreleaser-check, actionlint]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

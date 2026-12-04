@@ -71,7 +71,7 @@ slow fabric can be told apart from a slow host (`--baseline=false` skips it).
 Serial numbers, UUIDs, MACs/GUIDs and hostnames **never leave the machine**.
 Each hardware identifier is replaced with a domain-separated SHA-256 digest,
 and the service re-keys these with a private key before publishing anything.
-The service sees the IP address you submit from; torus-server stores nothing
+The service sees the IP address you submit from; it stores nothing
 derived from it and does not log it. See
 [docs/schema.md](docs/schema.md) for the format and
 [api/openapi.yaml](api/openapi.yaml) for the API.
@@ -83,21 +83,23 @@ make test
 make build-linux    # static linux/amd64 and linux/arm64 binaries in bin/
 ```
 
-## Running the results server
+## What's open
 
-`torus-server` serves the API, the result pages and `install.sh`. It needs
-PostgreSQL and applies its own migrations at startup.
+| Open source here (Apache-2.0) | Hosted by Hyperbolic (proprietary) |
+|---|---|
+| the `torus` CLI and everything it runs and collects | the results service at https://torus.hyperbolic.ai: API server, storage, web pages |
+| the submission format, [`pkg/schema/v1alpha1`](pkg/schema/v1alpha1), and its golden payloads | moderation and operator tooling |
+| the public API contract, [`api/openapi.yaml`](api/openapi.yaml) | |
+| `install.sh` and the signed release pipeline | |
 
-```sh
-docker run -d --name torus-pg -e POSTGRES_PASSWORD=torus -p 5432:5432 postgres:16
-TORUS_DATABASE_URL='postgres://postgres:torus@localhost:5432/postgres?sslmode=disable' \
-TORUS_PEPPER=dev-only-pepper \
-go run ./cmd/torus-server --base-url http://localhost:8080
-curl -X POST --data-binary @pkg/schema/v1alpha1/schematest/payloads/h200-sxm-8gpu.json localhost:8080/v1/submissions
-```
+Everything a result is made of, and how it is sent, is in this
+repository: you can read exactly what leaves your machine, build the CLI
+yourself, and talk to the API with any client. The service imports this
+module like any other consumer.
 
-The admin API listens on `127.0.0.1:9090`. See
-[docs/api-boundary.md](docs/api-boundary.md).
+The results server was open source up to v0.6.1; that code stays available
+under Apache-2.0 in this repository's history (the parent of the commit
+that moved it). Self-hosting is no longer supported.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately
 ([SECURITY.md](SECURITY.md)).

@@ -21,8 +21,7 @@ info:
 
     All bandwidths are in GB/s (10^9 bytes per second), as nccl-tests reports
     them. See docs/schema.md for the submission format and identity digests.
-    Operator endpoints are described separately in `admin.openapi.yaml` and
-    are never served publicly.
+    Operator endpoints are never served publicly.
   license:
     name: Apache-2.0
     identifier: Apache-2.0

@@ -34,7 +34,7 @@ In scope:
   an IP address into a submission, or that runs commands it should not.
 - **`install.sh`** and the release artifacts: checksum or signature
   verification that can be bypassed, or unsafe install behavior.
-- **The results server** (`cmd/torus-server`) and the hosted service at
+- **The hosted results service** at
   `torus.hyperbolic.ai`: injection, authentication bypass, access to
   private or quarantined results, ways to de-anonymize submitters, or
   re-identifying hardware from published digests.

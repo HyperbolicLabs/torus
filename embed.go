@@ -3,7 +3,8 @@ package torus
 
 import _ "embed"
 
-// InstallScript is install.sh, served by torus-server at /install.sh.
+// InstallScript is install.sh. The hosted results service imports it and
+// serves it at /install.sh, pointed at itself.
 //
 //go:embed install.sh
 var InstallScript []byte

@@ -102,27 +102,22 @@ go-nvtrust) is also Go.
 
 | Repo | Visibility | Contents |
 |---|---|---|
-| `HyperbolicLabs/torus` | **public**, Apache-2.0, DCO | CLI, schema, server, web page, plausibility checks, SKU spec table, install.sh |
+| `HyperbolicLabs/torus` | **public**, Apache-2.0, DCO | CLI, schema and golden payloads, public API spec, install.sh |
+| `HyperbolicLabs/torus-server` | private | the hosted results service: API server, store, web pages, plausibility checks, SKU bounds, admin API |
 | Hyperbolic's deployment config | private | hosting torus.hyperbolic.ai: deployment, secrets (pepper), edge rate limits |
 
-**The server is open source too, and a standard self-hostable app.**
-Production runs the exact public image with nothing Hyperbolic-specific
-compiled in or called out to. Abuse control is a deployment concern: rate
-limits and reputation sit at the operator's edge (a cache or rate-limiting
-proxy in front of the server). The server stores no data derived from
-client IP addresses. What the server guarantees on its own, behind any edge,
-is that no single request costs much: a document is bounded in size (8 MiB
-decoded, gzip accepted) and in every part (hosts, runs, rows, strings;
-`v1alpha1.Submission.Validate`, which the CLI checks too), only its schema's
-fields are stored, a replica works on at most 8 MiB of documents at once
-(counted after each upload completes, so slow uploads hold nothing), every
-request has a deadline that its queries
-share, queries have a statement timeout, and readiness has its own
-connection so a busy pool can't take every replica out. A copy of a
-document grants nothing: a repeat gets no manage token, and a deleted
-document can't be posted again. Its integration point for operators is the **admin API** (loopback-only,
-see `docs/api-boundary.md`): list, review, hide and delete results. Any
-operator's moderation tooling, ours included, builds on that.
+**Open client, open data, hosted service.** Everything that decides what
+leaves a machine (collection, digests, the wire format) and how it is sent
+is open, so anyone can audit a submission and talk to the API with any
+client. The service that stores and shows results is Hyperbolic's, and
+imports this module like any other consumer: `pkg/schema/v1alpha1` for the
+format, `pkg/schema/v1alpha1/schematest` for the golden payloads it is
+tested against, `api` for the spec, `pkg/cpuid` and `pkg/share` for CPU
+names and the private-link format. Its own guarantees (bounded request
+cost, no data derived from client IP addresses, a copy of a document
+grants nothing) are documented in the API spec, not here. The server was
+open source up to v0.6.1 and stays available under Apache-2.0 in this
+repository's history.
 
 Published results are licensed CDLA-Permissive-2.0 (accepted on first submit).
 
@@ -130,18 +125,17 @@ Repo layout:
 
 ```
 cmd/torus/                CLI
-cmd/torus-server/         API + pages + install.sh in one binary
 pkg/schema/v1alpha1/      wire types
 internal/collect/         inventory (nvidia-smi XML, sysfs IB/RoCE, lscpu, meminfo)
 internal/nccl/            resolve/run/parse nccl-tests
 internal/cluster/         multi-node discovery and ssh
 internal/identity/        layered digests
 internal/submit/          HTTP client
-internal/server/public/   public API and pages, plausibility checks, SKU bounds (skus.go)
-internal/server/admin/    loopback admin API
-internal/store/           Postgres store and migrations
+pkg/cpuid/                CPU microarchitecture names
+pkg/share/                private-link fragment format
+pkg/schema/v1alpha1/schematest/  golden payloads (the service tests against them)
+api/                      the embedded OpenAPI spec
 api/openapi.yaml          source of truth for the public API
-web/                      server-rendered templates and static assets
 ```
 
 ## Identity and lineage ("docker layers for hardware")
@@ -190,7 +184,7 @@ rejected):
 - dedupe on payload digest; repeated hosts are visible through host digests
 
 The server classifies every submission with a list of rules
-(`internal/server/public/rules.go`), each reporting findings of one of two
+(in the hosted service), each reporting findings of one of two
 severities:
 
 - **unranked**: the data is plausible but not a comparable interconnect
@@ -275,10 +269,8 @@ terms for static cudart still need to be confirmed.
 
 ## Deployment
 
-`torus-server` is a single binary (or the `ghcr.io/hyperboliclabs/torus-server`
-image) plus PostgreSQL. Put a cache and a rate limiter in front of it,
-especially on `POST /v1/submissions`. Releases and the hosted service's
-rollout are described in `docs/release.md`.
+The hosted service is deployed from its own private repository; see
+`docs/release.md` for how CLI releases reach it.
 
 ## Roadmap
 
