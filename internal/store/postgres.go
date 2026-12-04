@@ -173,11 +173,14 @@ func (p *Postgres) List(ctx context.Context, f ListFilter) (Page, error) {
 	if f.Sort == SortBusBW {
 		order = `s.all_reduce_peak_busbw DESC NULLS LAST, ` + order
 	}
+	// Parameters are cast: Postgres infers a parameter's type from the
+	// literal it is first compared with, and the literal 0 is an int, so an
+	// uncast $4 overflowed at 2 GiB of memory.
 	const where = `s.status = 'listed'
-			AND ($1 = '' OR s.sku = $1)
-			AND ($2 = 0 OR s.nodes = $2)
-			AND ($3 = '' OR s.cpu_model = $3)
-			AND ($4 = 0 OR s.memory_bytes >= $4)`
+			AND ($1::text = '' OR s.sku = $1::text)
+			AND ($2::int = 0 OR s.nodes = $2::int)
+			AND ($3::text = '' OR s.cpu_model = $3::text)
+			AND ($4::bigint = 0 OR s.memory_bytes >= $4::bigint)`
 	args := []any{f.SKU, f.Nodes, f.CPU, f.MinMemoryBytes}
 	rows, err := p.pool.Query(ctx, `SELECT `+summaryCols+` FROM submissions s WHERE `+where+`
 		ORDER BY `+order+` LIMIT $5`, append(args, f.Limit)...)
