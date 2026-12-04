@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/HyperbolicLabs/torus/compare/v0.8.1...v0.9.0) (2026-12-04)
+
+
+### Features
+
+* **cli:** torus login, logout and whoami; submit as your account ([#61](https://github.com/HyperbolicLabs/torus/issues/61)) ([1429ba5](https://github.com/HyperbolicLabs/torus/commit/1429ba54c9778ca7d5b54f95ebd48dd8a581bc14))
+
+
+### Bug Fixes
+
+* **cli:** call a personal account personal ([#63](https://github.com/HyperbolicLabs/torus/issues/63)) ([d1ca395](https://github.com/HyperbolicLabs/torus/commit/d1ca395dbd670501c9d3ca88a77c443186a29ec9))
+
 ## [0.8.1](https://github.com/HyperbolicLabs/torus/compare/v0.8.0...v0.8.1) (2026-12-04)
 
 
