@@ -176,10 +176,16 @@
     body.appendChild(el("h2", { class: "label" }, "Environment"));
     var env = el("dl", { class: "env" });
     [["Driver", r.driver], ["CUDA", r.cuda], ["NCCL", r.nccl], ["nccl-tests", r.tests],
-     ["Finished", r.at ? r.at.toISOString().slice(0, 16).replace("T", " ") + " UTC" : ""]].forEach(function (p) {
+     ["Finished", r.at ? r.at.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "", r.at]].forEach(function (p) {
       if (!p[1]) return;
       env.appendChild(el("dt", {}, p[0]));
-      env.appendChild(el("dd", { class: "mono" }, p[1]));
+      var dd = el("dd", { class: "mono" }, p[2] ? "" : p[1]);
+      if (p[2]) {
+        // local-time.js shows it in the reader's zone (on torus:rendered)
+        var t = el("time", { datetime: p[2].toISOString(), "data-format": "time" }, p[1]);
+        dd.appendChild(t);
+      }
+      env.appendChild(dd);
     });
     body.appendChild(env);
     document.dispatchEvent(new Event("torus:rendered"));

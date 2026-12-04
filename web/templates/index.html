@@ -66,7 +66,7 @@
       <td>{{if .CPUModel}}{{.CPUModel}}{{if .CPUCores}}<span class="meta">{{.CPUCores}} cores{{if gt .CPUSockets 1}} · {{.CPUSockets}} sockets{{end}}</span>{{end}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="num mono">{{with mem .MemoryBytes}}{{.}}{{else}}<span class="withheld">hidden</span>{{end}}</td>
       <td class="mono opt">{{.NCCLVersion}}</td>
-      <td class="mono opt"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{date .ReceivedAt}}</time></td>
+      <td class="mono opt"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}" data-format="short">{{date .ReceivedAt}}</time></td>
     </tr>
     {{end}}
     </tbody>
