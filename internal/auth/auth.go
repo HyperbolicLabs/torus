@@ -102,11 +102,11 @@ type Org struct {
 }
 
 var (
-	// ErrAccessDenied: the user declined the sign-in request.
+	// ErrAccessDenied means the user declined the sign-in request.
 	ErrAccessDenied = errors.New("sign-in was denied")
-	// ErrExpired: the code expired before the user approved it.
+	// ErrExpired means the code expired before the user approved it.
 	ErrExpired = errors.New("the sign-in code expired before it was approved")
-	// ErrUnauthorized: the site does not accept the token (expired, revoked
+	// ErrUnauthorized means the site does not accept the token (expired, revoked
 	// or unknown).
 	ErrUnauthorized = errors.New("the site does not accept this token")
 )
