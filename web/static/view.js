@@ -1,5 +1,5 @@
 // Draws a result shared with `torus bench --ui`. The result is in the URL
-// fragment (base64url of raw-deflated JSON, see internal/share), which the
+// fragment (base64url of raw-deflated JSON, see pkg/share), which the
 // browser never sends to the server. Everything here builds DOM nodes and
 // sets textContent; nothing from the link is ever parsed as HTML.
 (function () {

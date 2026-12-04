@@ -4,6 +4,9 @@
 //
 // The fragment is base64url(deflate(JSON)) of a View: only what the page
 // draws, never digests, hostnames or NCCL variables.
+//
+// It is public so the hosted results service can import it. The API is
+// pre-1.0 and may change between minor releases.
 package share
 
 import (
@@ -17,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/HyperbolicLabs/torus/internal/cpuid"
+	"github.com/HyperbolicLabs/torus/pkg/cpuid"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 
