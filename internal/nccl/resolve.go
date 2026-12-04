@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -20,11 +21,24 @@ const EnvTestsDir = "TORUS_NCCL_TESTS_DIR"
 type Build struct {
 	Dir    string
 	Source Source
+	// Suffix is the build's NAME_SUFFIX: "" for all_reduce_perf, "_mpi"
+	// for all_reduce_perf_mpi, as NVIDIA's containers ship the MPI build.
+	Suffix string
 	// MPI is true when the binaries link libmpi (built with MPI=1). Such
 	// binaries must be started by mpirun, even on one host; others run as
 	// a single process driving every GPU and cannot span hosts.
 	MPI bool
 }
+
+// Binary is the path of op's test binary, e.g. Binary("all_reduce").
+func (b Build) Binary(op string) string {
+	return filepath.Join(b.Dir, op+"_perf"+b.Suffix)
+}
+
+// suffixes are the NAME_SUFFIXes torus recognizes, in order of preference:
+// nccl-tests' default, then the one NVIDIA's NGC containers use for the
+// MPI build (make MPI=1 NAME_SUFFIX=_mpi).
+var suffixes = []string{"", "_mpi"}
 
 // ResolveOptions says what the run needs from nccl-tests.
 type ResolveOptions struct {
@@ -40,7 +54,8 @@ type ResolveOptions struct {
 // version they are is the user's choice, recorded with the result.
 //
 // A directory named by --nccl-tests-dir or $TORUS_NCCL_TESTS_DIR is used as
-// given, or the run fails. Otherwise all_reduce_perf on $PATH, then the
+// given, or the run fails. Otherwise all_reduce_perf (or
+// all_reduce_perf_mpi) on $PATH, then the
 // places nccl-tests is commonly built (knownDirs). Each candidate is
 // inspected, not assumed: one that cannot serve the run is skipped with its
 // reason, and if none can, the error says where torus looked and how to
@@ -62,9 +77,9 @@ type resolver struct {
 	getenv   func(string) string
 	lookPath func(file string) (string, error)
 	homeDir  func() (string, error)
-	// inspect reports whether dir holds a usable all_reduce_perf and
-	// whether it links MPI; os.ErrNotExist when there is none.
-	inspect func(dir string) (mpi bool, err error)
+	// inspect reports whether the binary at path is usable and whether it
+	// links MPI; an error wrapping os.ErrNotExist when there is none.
+	inspect func(path string) (mpi bool, err error)
 }
 
 // knownDirs are where nccl-tests is commonly built or installed: the
@@ -98,16 +113,22 @@ func (r resolver) resolve() (Build, error) {
 	}
 
 	var looked, skipped []string
-	if p, err := r.lookPath("all_reduce_perf"); err == nil {
-		dir := filepath.Dir(p)
+	var pathDirs []string
+	for _, sfx := range suffixes {
+		if p, err := r.lookPath("all_reduce_perf" + sfx); err == nil && !slices.Contains(pathDirs, filepath.Dir(p)) {
+			pathDirs = append(pathDirs, filepath.Dir(p))
+		}
+	}
+	if len(pathDirs) == 0 {
+		looked = append(looked, "$PATH")
+	}
+	for _, dir := range pathDirs {
 		b, err := r.candidate(dir, SourcePath)
 		if err == nil {
 			fmt.Fprintf(r.Log, "using nccl-tests from %s (on $PATH)\n", dir)
 			return b, nil
 		}
 		skipped = append(skipped, dir+": "+err.Error())
-	} else {
-		looked = append(looked, "$PATH")
 	}
 	for _, d := range knownDirs {
 		dir := r.expand(d)
@@ -128,16 +149,30 @@ func (r resolver) resolve() (Build, error) {
 	return Build{}, r.notFound(looked, skipped)
 }
 
-// candidate inspects dir and checks it can serve the run.
+// candidate inspects dir's builds, one per known suffix, and returns the
+// first that can serve the run. Its error wraps os.ErrNotExist only when
+// dir holds no all_reduce_perf of any suffix.
 func (r resolver) candidate(dir string, src Source) (Build, error) {
-	mpi, err := r.inspect(dir)
-	if err != nil {
-		return Build{}, err
+	var first error
+	for _, sfx := range suffixes {
+		mpi, err := r.inspect(filepath.Join(dir, "all_reduce_perf"+sfx))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err == nil && r.NeedMPI && !mpi {
+			err = errors.New("built without MPI, which a run across hosts needs (rebuild nccl-tests with MPI=1)")
+		}
+		if err == nil {
+			return Build{Dir: dir, Source: src, Suffix: sfx, MPI: mpi}, nil
+		}
+		if first == nil {
+			first = err
+		}
 	}
-	if r.NeedMPI && !mpi {
-		return Build{}, errors.New("built without MPI, which a run across hosts needs (rebuild nccl-tests with MPI=1)")
+	if first == nil {
+		first = fmt.Errorf("no all_reduce_perf in %s: %w", dir, os.ErrNotExist)
 	}
-	return Build{Dir: dir, Source: src, MPI: mpi}, nil
+	return Build{}, first
 }
 
 // expand resolves a leading "~/" to the home directory; "" if there is none.
@@ -177,14 +212,13 @@ func (r resolver) notFound(looked, skipped []string) error {
 	return errors.New(b.String())
 }
 
-// inspect reports whether dir's all_reduce_perf links libmpi, reading its
-// ELF dynamic section rather than running it. It returns an error wrapping
-// os.ErrNotExist when dir has no all_reduce_perf.
-func inspect(dir string) (bool, error) {
-	path := filepath.Join(dir, "all_reduce_perf")
+// inspect reports whether the nccl-tests binary at path links libmpi,
+// reading its ELF dynamic section rather than running it. It returns an
+// error wrapping os.ErrNotExist when there is no such file.
+func inspect(path string) (bool, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
-		return false, fmt.Errorf("no all_reduce_perf in %s: %w", dir, os.ErrNotExist)
+		return false, fmt.Errorf("no %s: %w", path, os.ErrNotExist)
 	}
 	if fi.IsDir() || fi.Mode().Perm()&0o111 == 0 {
 		return false, fmt.Errorf("%s is not executable", path)

@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -69,7 +68,7 @@ type Source string
 const (
 	SourceCustom     Source = "custom"     // --nccl-tests-dir
 	SourceEnv        Source = "env"        // $TORUS_NCCL_TESTS_DIR
-	SourcePath       Source = "path"       // all_reduce_perf on $PATH
+	SourcePath       Source = "path"       // all_reduce_perf[_mpi] on $PATH
 	SourceDiscovered Source = "discovered" // a well-known build directory
 )
 
@@ -141,7 +140,7 @@ func (c Config) testArgs() []string {
 //
 // Both single-host forms measure the same thing: one process, -g GPUs.
 func (c Config) command(op string, environ []string, root bool) (string, []string, error) {
-	bin := filepath.Join(c.Build.Dir, op+"_perf")
+	bin := c.Build.Binary(op)
 	run := append([]string{bin}, c.testArgs()...)
 	switch {
 	case len(c.Hosts) > 1 && !c.Build.MPI:
