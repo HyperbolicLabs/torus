@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -99,7 +98,7 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 		if _, err := o.SSH.Run(ctx, h, "true"); err != nil {
 			return err
 		}
-		if _, err := o.SSH.Run(ctx, h, "test -x "+shellQuote(filepath.Join(bin, "all_reduce_perf"))); err != nil {
+		if _, err := o.SSH.Run(ctx, h, "test -x "+shellQuote(build.Binary("all_reduce"))); err != nil {
 			return fmt.Errorf("%s: nccl-tests not found at %s", h, bin)
 		}
 		if err := o.SSH.Copy(ctx, self, h, o.RemoteBin); err != nil {

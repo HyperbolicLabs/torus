@@ -328,13 +328,16 @@ choice (or their image's), and the result records it.
 1. `--nccl-tests-dir`, then `$TORUS_NCCL_TESTS_DIR`, used as given. If it
    can't serve the run (a plain build for a multi-node run), that is an
    error, not a fallback.
-2. `all_reduce_perf` on `$PATH`, labelled `path` (NGC containers and images
-   that install nccl-tests).
+2. `all_reduce_perf` on `$PATH`, labelled `path` (images that install
+   nccl-tests). `all_reduce_perf_mpi` counts too: NVIDIA's NGC containers
+   ship the MPI build under that name (`NAME_SUFFIX=_mpi`), and torus then
+   runs every test under its suffixed name.
 3. Common build directories, labelled `discovered`:
    `/usr/local/nccl-tests/build`, `/usr/local/nccl-tests`,
    `/opt/nccl-tests/build`, `/opt/nccl-tests`, `~/nccl-tests/build`.
 
-A candidate that can't serve the run is skipped with its reason. If none
+In every directory torus looks for both names, preferring the unsuffixed
+one. A candidate that can't serve the run is skipped with its reason. If none
 can, torus stops before running anything and says where it looked, what it
 skipped and why, and how to build nccl-tests and point torus at it. A
 download option may come later; it would be opt-in. Launching follows from the build:
