@@ -112,6 +112,7 @@ func New(st store.Public, cfg Config) http.Handler {
 	mux.HandleFunc("GET /install.sh", h.installScript)
 	mux.HandleFunc("GET /r/{id}", h.resultPage)
 	mux.HandleFunc("GET /results", h.resultsPage)
+	mux.HandleFunc("GET /compare", h.comparePage)
 	mux.HandleFunc("GET /view", h.viewPage)
 	mux.HandleFunc("GET /docs", h.docsPage)
 	mux.HandleFunc("GET /{$}", h.indexPage)

@@ -1,0 +1,130 @@
+{{define "title"}}Compare{{range $i, $e := .Entries}}{{if $i}} vs{{end}} {{.SKU}}{{end}} · torus{{end}}
+
+{{define "head"}}<meta name="robots" content="noindex">{{end}}
+
+{{define "main"}}
+<article class="compare-page">
+  <p class="label">Compare</p>
+  <h1>{{if .Entries}}{{len .Entries}} result{{if gt (len .Entries) 1}}s{{end}} side by side{{else}}Compare results{{end}}</h1>
+  {{with .Missing}}<p class="notice" role="status">Not available (deleted or never existed): {{range $i, $id := .}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}</p>{{end}}
+
+  {{if .Entries}}
+  <ol class="cmp-cards">
+    {{range .Entries}}
+    <li class="cmp-card">
+      <div class="cmp-head"><span class="cmp-letter s{{.Slot}}">{{.Letter}}</span>{{if eq .Letter "A"}}<span class="cmp-base">baseline</span>{{end}}<span class="cmp-id">{{printf "%.8s" .ID}}</span></div>
+      <a class="cmp-sku" href="/r/{{.ID}}">{{.SKU}}</a>
+      <p class="meta">{{.GPUsPerNode}} GPU{{if ne .GPUsPerNode 1}}s{{end}} × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}} · NCCL {{.NCCLVersion}}</p>
+      <p class="meta"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}" data-format="short">{{date .ReceivedAt}}</time>{{if not .Listed}} · unlisted{{end}}</p>
+      <p class="cmp-actions">{{with .BaselineURL}}<a href="{{.}}">Make baseline</a>{{end}}<a href="{{.RemoveURL}}" aria-label="Remove {{.Letter}} from the comparison">Remove</a></p>
+    </li>
+    {{end}}
+  </ol>
+  {{end}}
+
+  {{if lt (len .Entries) 2}}
+  <p class="cmp-intro">{{if .Entries}}Add at least one more result to compare against <strong>A</strong>.{{else}}Pick two to four results. The first is the baseline the others are measured against.{{end}}
+    You can also tick results on the <a href="/results">results list</a> and press <em>Compare selected</em>.</p>
+  {{end}}
+
+  {{if gt (len .Entries) 1}}
+  <h2 class="label">Peak bus bandwidth <span class="unit">GB/s</span></h2>
+  <div class="table-wrap">
+  <table class="cmp-table">
+    <thead><tr><th scope="col">Collective</th>{{range .Entries}}<th scope="col" class="num"><span class="cmp-letter s{{.Slot}}">{{.Letter}}</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Peaks}}
+    <tr><th scope="row" class="mono">{{.Op}}</th>{{range .Cells}}<td class="num mono">{{.Value}}{{if .Delta.Text}}<span class="delta {{.Delta.Class}}">{{.Delta.Text}}</span>{{end}}</td>{{end}}</tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="caption">Each value is the result's best row for that collective. Differences are from A; within ±2% counts as the same, about how much repeat runs on one machine vary.</p>
+  {{end}}
+
+  {{/* Everything that depends on the chosen collective. compare-ops.js swaps
+       just this when a collective is picked, so the page keeps its place;
+       without it, the link's #cmp-op lands the reloaded page here. */}}
+  <div id="cmp-op" data-cmp-op>
+  {{if and (gt (len .Entries) 1) (gt (len .Ops) 1)}}
+  <nav class="cmp-ops" aria-label="Collective to examine">
+    {{range .Ops}}<a href="{{.URL}}#cmp-op"{{if .Current}} aria-current="page"{{end}}>{{.Op}}</a>{{end}}
+  </nav>
+  {{end}}
+
+  {{with .Diffs}}
+  <h2 class="label">How each differs from A on {{$.Op}}</h2>
+  <div class="table-wrap">
+  <table class="cmp-table cmp-diffs">
+    <thead><tr>
+      <th scope="col">Result</th>
+      <th scope="col">Peak bandwidth</th>
+      <th scope="col">Large messages<span class="th-sub">bandwidth, {{$.LargeMin}} and up</span></th>
+      <th scope="col">Small messages<span class="th-sub">latency, up to {{$.SmallMax}}</span></th>
+    </tr></thead>
+    <tbody>
+    {{range .}}
+    <tr>
+      <th scope="row"><span class="cmp-letter s{{.Slot}}">{{.Letter}}</span></th>
+      <td>{{template "delta" .Peak}}</td><td>{{template "delta" .Large}}</td><td>{{template "delta" .Small}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  <p class="caption">Large and small messages are each summarized by the geometric mean of the ratio to A across the message sizes both ran, so 2× faster and 2× slower weigh the same. Small messages are bound by latency, large ones by bandwidth. Bus bandwidth is normalized for the collective and the number of ranks, so it compares across run sizes; latency does not.</p>
+  {{end}}
+
+  {{range .Charts}}{{template "chart" .}}{{end}}
+
+  {{with .Notes}}
+  <h2 class="label">What else differs from A</h2>
+  <ul class="cmp-notes">
+    {{range .}}
+    <li><span class="cmp-letter s{{.Slot}}">{{.Letter}}</span>{{if .Notes}}<ul>{{range .Notes}}<li class="mono">{{.}}</li>{{end}}</ul>{{else}}<span class="meta">Same settings as A.</span>{{end}}</li>
+    {{end}}
+  </ul>
+  <p class="caption">Settings that can move the numbers. The GPU, CPU and memory are what you're comparing, so they aren't listed.</p>
+  {{end}}
+
+  {{with .Table}}
+  <details class="data">
+    <summary>Data by message size</summary>
+    <div class="table-wrap">
+    <table>
+      <caption>{{.Caption}}</caption>
+      <thead><tr><th scope="col">Size</th>{{range .Ops}}<th scope="col" class="num mono">{{.}}</th>{{end}}</tr></thead>
+      <tbody>{{range .Rows}}<tr><th scope="row" class="mono">{{.Size}}</th>{{range .Vals}}<td class="num mono">{{.}}</td>{{end}}</tr>{{end}}</tbody>
+    </table>
+    </div>
+  </details>
+  {{end}}
+  </div>
+
+  {{if and .CanAdd .Suggest}}
+  <h2 class="label">Add a result</h2>
+  <div class="table-wrap">
+  <table class="full">
+    <thead><tr><th scope="col">GPU</th><th scope="col" class="num">GPUs × nodes</th><th scope="col" class="num">all_reduce<span class="th-sub">peak busbw · GB/s</span></th><th scope="col">NCCL</th><th scope="col">Date</th><th scope="col"><span class="sr">Add</span></th></tr></thead>
+    <tbody>
+    {{range .Suggest}}
+    <tr>
+      <td><a href="/r/{{.ID}}">{{.SKU}}</a></td>
+      <td class="num mono">{{.GPUsPerNode}} × {{.Nodes}}</td>
+      <td class="num mono">{{gbps .AllReducePeakBusBW}}</td>
+      <td class="mono">{{.NCCLVersion}}</td>
+      <td class="mono"><time datetime="{{.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}" data-format="short">{{date .ReceivedAt}}</time></td>
+      <td><a class="cmp-add" href="{{.AddURL}}">Add<span class="sr"> {{.SKU}} result</span></a></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+
+  <script src="{{asset "charts.js"}}" defer></script>
+  <script src="{{asset "compare-ops.js"}}" defer></script>
+</article>
+{{end}}
+
+{{define "delta"}}{{if .Text}}<span class="delta {{.Class}}">{{.Text}}</span>{{else}}<span class="meta">–</span>{{end}}{{end}}

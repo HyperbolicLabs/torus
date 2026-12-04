@@ -41,10 +41,11 @@ var (
 	viewTmpl    = parsePage("view.html")
 	docsTmpl    = parsePage("docs.html")
 	errorTmpl   = parsePage("error.html")
+	compareTmpl = parsePage("compare.html")
 )
 
 func parsePage(name string) *template.Template {
-	return template.Must(template.New(name).Funcs(funcs).ParseFS(web.Templates, "layout.html", "torus.html", name))
+	return template.Must(template.New(name).Funcs(funcs).ParseFS(web.Templates, "layout.html", "torus.html", "chart.html", name))
 }
 
 type indexView struct {
