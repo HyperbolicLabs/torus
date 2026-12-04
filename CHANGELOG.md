@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/HyperbolicLabs/torus/compare/v0.9.1...v0.9.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **collect:** a GPU named SXM is SXM without an NVLink peer ([#66](https://github.com/HyperbolicLabs/torus/issues/66)) ([f006e24](https://github.com/HyperbolicLabs/torus/commit/f006e24ce615170e1ee674a259d535c1522414f8))
+
 ## [0.9.1](https://github.com/HyperbolicLabs/torus/compare/v0.9.0...v0.9.1) (2026-12-04)
 
 
