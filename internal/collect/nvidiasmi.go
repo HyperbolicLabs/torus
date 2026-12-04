@@ -76,7 +76,9 @@ func normalizeSKU(product string, nvlink bool) string {
 		return model + "-NVL"
 	case strings.Contains(p, "PCIE"):
 		return model + "-PCIe"
-	case nvlink || strings.Contains(p, "-SXM"):
+	// "A100-SXM4-80GB", "B300 SXM6 AC": the name says SXM even where a VM
+	// sees no NVLink peer.
+	case nvlink || strings.Contains(p, "SXM"):
 		return model + "-SXM"
 	default:
 		return model + "-PCIe"
