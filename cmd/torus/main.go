@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/HyperbolicLabs/torus/internal/auth"
 	"github.com/HyperbolicLabs/torus/internal/bench"
 	"github.com/HyperbolicLabs/torus/internal/cluster"
 	"github.com/HyperbolicLabs/torus/internal/collect"
@@ -32,6 +33,12 @@ var version = "dev"
 // it with --endpoint or TORUS_ENDPOINT.
 const defaultEndpoint = "https://torus.hyperbolic.ai/v1/submissions"
 
+// Where commands write; the tests capture them.
+var (
+	stdout io.Writer = os.Stdout
+	stderr io.Writer = os.Stderr
+)
+
 const usage = `torus benchmarks GPU hosts and fabrics and shares the results.
 
 Usage:
@@ -46,7 +53,15 @@ Usage:
   torus submit RESULT.json      publish a result saved by an earlier run
   torus link RESULT.json        print a view link for a saved result
   torus inventory               print the host inventory as JSON
+  torus login                   sign in with your Hyperbolic account; results
+                                you then submit belong to it (--no-browser)
+  torus logout                  revoke this machine's token and forget it
+  torus whoami                  show the account results are submitted as
   torus version                 print the version
+
+Signed in, --submit and submit publish as your account; --anonymous
+publishes without it. All commands that talk to the site take --endpoint
+(default $TORUS_ENDPOINT, else https://torus.hyperbolic.ai/v1/submissions).
 
 Run "torus bench nccl -h" for flags.
 `
@@ -62,7 +77,7 @@ func main() {
 
 func dispatch(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(stderr, usage)
 		return errors.New("missing command")
 	}
 	switch args[0] {
@@ -72,6 +87,12 @@ func dispatch(ctx context.Context, args []string) error {
 		return submitCmd(ctx, args[1:])
 	case "link":
 		return linkCmd(args[1:])
+	case "login":
+		return loginCmd(ctx, args[1:])
+	case "logout":
+		return logoutCmd(ctx, args[1:])
+	case "whoami":
+		return whoamiCmd(ctx, args[1:])
 	case "inventory":
 		fs := flag.NewFlagSet("inventory", flag.ContinueOnError)
 		noCPU := fs.Bool("no-cpu", false, "omit CPU model")
@@ -113,7 +134,8 @@ func benchCmd(ctx context.Context, args []string) error {
 func benchNCCL(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("bench nccl", flag.ContinueOnError)
 	var (
-		doSubmit   = fs.Bool("submit", false, "publish the result to the public results site")
+		doSubmit   = fs.Bool("submit", false, "publish the result to the public results site (as your account if signed in)")
+		anonymous  = fs.Bool("anonymous", false, "with --submit: publish without your account, even if signed in")
 		ui         = fs.Bool("ui", false, "print a link that shows the result on the torus site without uploading it")
 		jsonOut    = fs.Bool("json", false, "print the result document to stdout")
 		output     = fs.String("output", "", "write the result document to this file (default: a file under the user cache dir)")
@@ -171,6 +193,14 @@ func benchNCCL(ctx context.Context, args []string) error {
 	// before the run rather than after it.
 	if limit := v1alpha1.DefaultLimits.MaxHosts; *doSubmit && len(plan.Hosts) > limit {
 		return fmt.Errorf("--submit: %d hosts, but a submitted result covers at most %d", len(plan.Hosts), limit)
+	}
+	// Likewise a credentials file that can't be read: fail now, not after
+	// the run, and never fall back to submitting anonymously.
+	var as *account
+	if *doSubmit {
+		if as, err = submitAccount(*endpoint, *anonymous); err != nil {
+			return err
+		}
 	}
 	cache, err := os.UserCacheDir()
 	if err != nil {
@@ -235,21 +265,27 @@ func benchNCCL(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
-	return publish(ctx, *endpoint, sub, logw)
+	return publish(ctx, *endpoint, sub, as, path, logw)
 }
 
 // submitCmd publishes a result saved by an earlier run.
 func submitCmd(ctx context.Context, args []string) error {
-	endpoint, sub, err := savedResult("submit", args)
+	fs := flag.NewFlagSet("submit", flag.ContinueOnError)
+	anonymous := fs.Bool("anonymous", false, "publish without your account, even if signed in")
+	endpoint, sub, err := savedResult(fs, args)
 	if err != nil {
 		return err
 	}
-	return publish(ctx, endpoint, sub, os.Stderr)
+	as, err := submitAccount(endpoint, *anonymous)
+	if err != nil {
+		return err
+	}
+	return publish(ctx, endpoint, sub, as, fs.Arg(0), stderr)
 }
 
 // linkCmd prints a view link for a result saved by an earlier run.
 func linkCmd(args []string) error {
-	endpoint, sub, err := savedResult("link", args)
+	endpoint, sub, err := savedResult(flag.NewFlagSet("link", flag.ContinueOnError), args)
 	if err != nil {
 		return err
 	}
@@ -265,15 +301,15 @@ func linkCmd(args []string) error {
 	return nil
 }
 
-// savedResult parses "[--endpoint URL] RESULT.json" and reads the result.
-func savedResult(name string, args []string) (string, *v1alpha1.Submission, error) {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+// savedResult adds --endpoint to fs, parses "[flags] RESULT.json" and reads
+// the result.
+func savedResult(fs *flag.FlagSet, args []string) (string, *v1alpha1.Submission, error) {
 	endpoint := fs.String("endpoint", envOr("TORUS_ENDPOINT", defaultEndpoint), "results API endpoint")
 	if err := fs.Parse(args); err != nil {
 		return "", nil, err
 	}
 	if fs.NArg() != 1 {
-		return "", nil, fmt.Errorf("usage: torus %s [--endpoint URL] RESULT.json", name)
+		return "", nil, fmt.Errorf("usage: torus %s [flags] RESULT.json", fs.Name())
 	}
 	b, err := os.ReadFile(fs.Arg(0))
 	if err != nil {
@@ -301,28 +337,99 @@ func saveJSON(path string, v any) error {
 	return f.Close()
 }
 
-func publish(ctx context.Context, endpoint string, sub *v1alpha1.Submission, logw io.Writer) error {
-	resp, err := submit.Post(ctx, endpoint, os.Getenv("TORUS_TOKEN"), "torus/"+version, sub)
+// account is who a submission is made as.
+type account struct {
+	token   string
+	owner   string // "Acme Labs (org)"; empty for $TORUS_TOKEN
+	fromEnv bool   // the token is $TORUS_TOKEN
+}
+
+// submitAccount is the account a submission to endpoint goes out as: none
+// with --anonymous, else $TORUS_TOKEN if set, else the credential `torus
+// login` stored for the endpoint's site. nil means anonymous.
+func submitAccount(endpoint string, anonymous bool) (*account, error) {
+	if anonymous {
+		return nil, nil
+	}
+	if t := os.Getenv("TORUS_TOKEN"); t != "" {
+		return &account{token: t, fromEnv: true}, nil
+	}
+	site, err := auth.SiteBase(endpoint)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := configDir()
+	if err != nil {
+		return nil, nil // no config dir: nothing was ever stored
+	}
+	cred, err := auth.LoadCredential(dir, site)
+	if err != nil {
+		return nil, fmt.Errorf("%w\n  fix or remove it, or pass --anonymous to submit without your account", err)
+	}
+	if cred == nil {
+		return nil, nil
+	}
+	return &account{token: cred.Token, owner: cred.Owner.String()}, nil
+}
+
+// publish submits sub as as (nil: anonymously). path is where the result
+// is saved, for the retry hint; it may be empty.
+func publish(ctx context.Context, endpoint string, sub *v1alpha1.Submission, as *account, path string, logw io.Writer) error {
+	token := ""
+	if as != nil {
+		token = as.token
+		if as.fromEnv {
+			fmt.Fprintln(logw, "submitting with the token in $TORUS_TOKEN · --anonymous to submit without it")
+		} else {
+			fmt.Fprintf(logw, "submitting as %s · --anonymous to submit without your account\n", as.owner)
+		}
+	}
+	resp, err := submit.Post(ctx, endpoint, token, "torus/"+version, sub)
+	if errors.Is(err, submit.ErrUnauthorized) {
+		return unauthorizedError(endpoint, path, as)
+	}
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(logw, "submitted (%s): %s\n", resp.Status, resp.URL)
+	if resp.Owner != nil {
+		fmt.Fprintf(logw, "submitted as %s: %s (%s)\n", resp.Owner, resp.URL, resp.Status)
+	} else {
+		fmt.Fprintf(logw, "submitted (%s): %s\n", resp.Status, resp.URL)
+	}
 	for _, n := range resp.Notes {
 		fmt.Fprintf(logw, "  %s\n", n)
 	}
-	if resp.ManageToken == "" {
-		fmt.Fprintf(logw, "this result was already submitted; its manage token went to the first submission\n")
-	} else {
-		if dir, err := os.UserConfigDir(); err == nil {
-			path, err := submit.SaveReceipt(filepath.Join(dir, "torus"), submit.Receipt{
+	switch {
+	case resp.ManageToken != "":
+		if dir, err := configDir(); err == nil {
+			path, err := submit.SaveReceipt(dir, submit.Receipt{
 				ID: resp.ID, URL: resp.URL, ManageToken: resp.ManageToken, SubmittedAt: time.Now().UTC(),
 			})
 			if err == nil {
 				fmt.Fprintf(logw, "manage token saved to %s (needed to delete this result)\n", path)
 			}
 		}
+	case resp.Owner != nil:
+		fmt.Fprintf(logw, "%s owns this result; manage or delete it on the website\n", resp.Owner.Name)
+	default:
+		fmt.Fprintf(logw, "this result was already submitted; its manage token went to the first submission\n")
 	}
 	return nil
+}
+
+// unauthorizedError explains a rejected account token. The result is not
+// resubmitted anonymously: that is the user's call.
+func unauthorizedError(endpoint, path string, as *account) error {
+	retry := withEndpoint("submit --anonymous", endpoint) + " " + path
+	if path == "" {
+		retry = "rerun with --anonymous"
+	}
+	if as != nil && as.fromEnv {
+		return fmt.Errorf("the site rejected the token in $TORUS_TOKEN (expired or revoked); nothing was submitted\n"+
+			"  set a valid token, or submit without an account:\n    %s", retry)
+	}
+	return fmt.Errorf("your sign-in has expired or was revoked; nothing was submitted\n"+
+		"  sign in again:  %s\n  or submit without your account:\n    %s", withEndpoint("login", endpoint), retry)
 }
 
 func splitList(s string) []string {
@@ -345,10 +452,16 @@ func writeJSON(w io.Writer, v any) error {
 // the endpoint when this run used a non-default one (install.sh sets it for
 // the run only), so the result goes to the same deployment.
 func submitHint(endpoint, path string) string {
+	return withEndpoint("submit", endpoint) + " " + path
+}
+
+// withEndpoint is "torus <command>", naming the endpoint when it isn't the
+// default.
+func withEndpoint(command, endpoint string) string {
 	if endpoint == defaultEndpoint {
-		return "torus submit " + path
+		return "torus " + command
 	}
-	return "torus submit --endpoint " + endpoint + " " + path
+	return "torus " + command + " --endpoint " + endpoint
 }
 
 func envOr(k, def string) string {

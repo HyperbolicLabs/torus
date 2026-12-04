@@ -32,8 +32,54 @@ Non-goals for v1: provider adapters, attestation, pricing.
 | `torus bench nccl [flags]` | explicit suite; `--ui`, `--submit`, `--json`, `--output`, `--ops`, `--no-cpu`, `--no-memory`, `--label k=v` |
 | `torus submit FILE` / `torus link FILE` | publish a saved result / print a view link for it |
 | `torus inventory` | prints the host inventory JSON (nothing leaves the machine) |
-| `torus login` (v1) | optional device-code login; enrolls an ed25519 key |
-| `torus verify <id>` (v1) | re-checks a published result's signature offline |
+| `torus login` / `logout` / `whoami` | optional sign-in with a Hyperbolic account (device flow); see [Accounts](#accounts) |
+| `torus verify <id>` (later) | re-checks a published result's signature offline |
+
+### Accounts
+
+A torus account is a Hyperbolic account. Signing in is optional and never
+needed to run, view or anonymously publish a result.
+
+`torus login` runs a device flow that the site serves itself (RFC 8628's
+shape with JSON bodies; `POST /v1/device/code`, then polling
+`POST /v1/device/token` at the given interval, adding 5 s on `slow_down`,
+until approval, denial, expiry or Ctrl-C). It prints the one-time code and
+the link, and opens the link only on a local desktop: `open` on macOS,
+`xdg-open` on Linux when `$DISPLAY` or `$WAYLAND_DISPLAY` is set, never when
+`$SSH_CONNECTION` or `$SSH_TTY` is set or with `--no-browser`. The approval
+page picks the owner the token acts as: the user personally or one of their
+organizations. The request carries the machine's hostname, OS, arch and
+torus version so that page can say which machine is asking.
+
+The token (`tat_...`) is stored in `credentials.json` in the CLI's config
+directory (`os.UserConfigDir()/torus`, `~/.config/torus` on Linux, beside
+`receipts.jsonl`), mode 0600 in a 0700 directory, written atomically, keyed
+by site (`{"sites":{"https://torus.hyperbolic.ai":{"token","user","owner","expires_at"}}}`)
+so production and staging tokens coexist. It is never printed. Tokens lapse
+after 30 days unused and 90 days at most. `torus logout` revokes the token
+(`DELETE /v1/me/tokens/current`) and deletes it; offline it only deletes it
+and warns. `torus whoami` asks `GET /v1/me` and prints the account, the
+owner and the expiry.
+
+**Which site.** Submitting has always targeted `--endpoint`, else
+`$TORUS_ENDPOINT` (install.sh sets it from `TORUS_SITE`), else
+`https://torus.hyperbolic.ai/v1/submissions`. `login`, `logout` and `whoami`
+take the same flag with the same default, and the site is that endpoint's
+scheme and host (as for view links), so a site root works too. A credential
+is only ever sent to the site that issued it.
+
+**Submitting signed in.** `bench --submit` and `submit` send the site's
+token as `Authorization: Bearer`, print `submitting as <owner> · --anonymous
+to submit without your account` first, and `submitted as <owner>: <url>`
+after. The account owns the result (deletable from the website), so no
+manage token is issued. `--anonymous` sends no token and keeps the
+anonymous behavior (a manage token saved to `receipts.jsonl`). A 401 means
+the token expired or was revoked: nothing is submitted, and torus says to
+run `torus login` or pass `--anonymous`; it never retries anonymously on its
+own. `$TORUS_TOKEN`, for automation, takes precedence over the stored
+token. Ownership is not part of the submission document: the schema is
+unchanged, and the same document submitted anonymously or signed in is the
+same document.
 
 ### Multi-node
 
@@ -131,6 +177,7 @@ internal/nccl/            resolve/run/parse nccl-tests
 internal/cluster/         multi-node discovery and ssh
 internal/identity/        layered digests
 internal/submit/          HTTP client
+internal/auth/            sign-in (device flow), stored credentials
 pkg/cpuid/                CPU microarchitecture names
 pkg/share/                private-link fragment format
 pkg/schema/v1alpha1/schematest/  golden payloads (the service tests against them)
@@ -168,7 +215,7 @@ the provider harness is labelled *measured*.
 | Tier | How | What they get |
 |---|---|---|
 | **anonymous** (default) | nothing to sign up for; per-install ed25519 key created silently; rate limited at the edge | an **immediate private result page** (unlisted URL) showing their numbers plotted against the SKU distribution and percentile, and a downloadable JSON. After passing auto-checks it joins the public list under a "community" toggle (72h hold, or sooner if corroborated by other hosts). |
-| **registered** | `torus login` (device flow); key bound to the account | listed by default after auto-checks, higher limits, history of their hosts, delete their own results |
+| **registered** | `torus login` (device flow); results owned by the account (a person or an organization) | listed by default after auto-checks, higher limits, history of their hosts, delete their own results from the website |
 | **verified** | run launched by Hyperbolic's harness / provider org key | "verified" badge; feeds SKU headline numbers |
 | **attested** (orthogonal) | NVIDIA nvtrust report bound to the payload hash (CC-mode GPUs) | "attested" badge |
 
@@ -228,6 +275,10 @@ one host can't flood the list.
 - `POST /v1/submissions` (signed, idempotent on payload digest) →
   `{id, url, status}`. Anonymous submissions get `201` with their private URL, a
   status (`listed`, `unranked` or `quarantined`) and a one-time manage token for deletion.
+  With an account token the response names the `owner` instead and has no
+  manage token; a rejected token is a 401.
+- `POST /v1/device/code`, `POST /v1/device/token` (sign-in),
+  `GET /v1/me`, `DELETE /v1/me/tokens/current` (sign-out)
 - `GET /v1/results?sku=&op=&nodes=&trust=&sort=`, `GET /v1/results/{id}[/raw]`
 - `GET /v1/hosts/{id}[/timeline|/lineage]`,
   `GET /v1/components/{id}/timeline`, `GET /v1/fabrics/{id}`

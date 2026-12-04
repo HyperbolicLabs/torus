@@ -20,7 +20,8 @@ them under your cache directory, and prints a link that shows them on the
 torus site. The result is encoded in the link's fragment (after `#`), which
 browsers never send to a server: opening it uploads nothing. The installer
 verifies the binary's checksum (and its Sigstore signature if `cosign` is
-installed) and installs to `~/.local/bin` without sudo. No account is needed.
+installed) and installs to `~/.local/bin` without sudo. No account is needed
+([signing in](#signing-in) is optional).
 Release binaries are built for Linux (amd64 and arm64); they are also on the
 [releases page](https://github.com/HyperbolicLabs/torus/releases).
 
@@ -36,13 +37,48 @@ torus bench --submit          # publish to the public results
 torus submit RESULT.json      # publish a result you saved earlier
 torus link RESULT.json        # print a view link for a saved result
 torus inventory               # just the hardware inventory
+torus bench --submit --anonymous   # publish without your account (see Signing in)
 ```
 
 `--no-cpu` and `--no-memory` leave those out of the result, the link and any
 submission; the site shows them as hidden.
 
-Each submission returns a one-time manage token, saved to
+An anonymous submission returns a one-time manage token, saved to
 `~/.config/torus/receipts.jsonl`, which lets you delete the result later.
+
+## Signing in
+
+An account is optional. A torus account is your Hyperbolic account:
+
+```sh
+torus login                   # sign in in a browser; --no-browser just prints the link
+torus whoami                  # the account and owner results are submitted as
+torus logout                  # revoke this machine's token and forget it
+```
+
+`torus login` prints a one-time code and a link. On a desktop it opens the
+link in your browser; over ssh or on a headless host, open it on any device
+and confirm the code there, then pick whether results belong to you or to
+one of your organizations. To show you which machine is asking, the request
+carries its hostname, OS, architecture and torus version; none of that is
+part of any result.
+
+Signed in, `torus bench --submit` and `torus submit` publish as your account
+and say so before they send anything (`submitting as Acme Labs (org)`). The
+account owns those results, so you manage and delete them on the website and
+no manage token is issued. Pass `--anonymous` to submit without your
+account. If the token has expired or been revoked, nothing is submitted:
+torus tells you to run `torus login` again or to pass `--anonymous`.
+
+The token is kept in `credentials.json` next to the receipts
+(`~/.config/torus`, or `$XDG_CONFIG_HOME/torus`), readable only by you and
+never printed. It lapses after 30 days without use and after 90 days at
+most; `torus logout` revokes it at once (offline, it only forgets it). Each
+site has its own token: `login`, `logout` and `whoami` use the same site as
+submitting, chosen by `--endpoint` or `TORUS_ENDPOINT` (the installer sets it
+from `TORUS_SITE`), so `torus login --endpoint https://torus.staging.hyperbolic.ai`
+signs in to staging only. For automation, `TORUS_TOKEN` supplies a token
+directly and takes precedence over the stored one.
 
 ## Multi-node
 

@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/HyperbolicLabs/torus/internal/auth"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
 )
 
@@ -26,9 +28,17 @@ type Response struct {
 	// Notes say why an unranked result is not on the public list.
 	Notes []string `json:"notes,omitempty"`
 	// ManageToken is returned once and lets the submitter delete the
-	// result later without an account.
+	// result later without an account. Submissions made with an account
+	// token get none: the account owns them.
 	ManageToken string `json:"manageToken,omitempty"`
+	// Owner is the account that owns the result, set when the submission
+	// carried an account token the site accepted.
+	Owner *auth.Owner `json:"owner,omitempty"`
 }
+
+// ErrUnauthorized is returned when the site rejects the submission's token
+// (expired, revoked or unknown).
+var ErrUnauthorized = errors.New("the site rejected the account token")
 
 // gzipAbove is the document size past which Post compresses it. Documents
 // that size come from multi-node runs, whose hosts repeat each other, and
@@ -48,8 +58,10 @@ func gzipped(b []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Post sends s to endpoint. token is optional: anonymous submissions are
-// accepted but rate limited.
+// Post sends s to endpoint. token is optional: with an account token the
+// account owns the result; without one the submission is anonymous (rate
+// limited, deletable with the returned manage token). Post never retries
+// without the token: a rejected token is ErrUnauthorized.
 func Post(ctx context.Context, endpoint, token, userAgent string, s *v1alpha1.Submission) (*Response, error) {
 	// Check what servers check, so a result outside the limits fails here
 	// with the reason rather than as a rejected upload.
@@ -93,6 +105,9 @@ func Post(ctx context.Context, endpoint, token, userAgent string, s *v1alpha1.Su
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode == http.StatusUnauthorized && token != "" {
+		return nil, fmt.Errorf("submit: %s: %w", resp.Status, ErrUnauthorized)
+	}
 	if resp.StatusCode/100 != 2 {
 		return nil, fmt.Errorf("submit: %s: %s", resp.Status, bytes.TrimSpace(b))
 	}
