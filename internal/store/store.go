@@ -55,6 +55,9 @@ type Summary struct {
 	CPUCores           int     // physical cores across all sockets
 	MemoryBytes        int64   // 0 when the submitter hid it
 	AllReducePeakBusBW float64 // GB/s, recomputed by the server from rows
+	// Virtualized is systemd-detect-virt's answer, lowercased: "kvm",
+	// "none" (bare metal), "docker", …; empty when the client didn't say.
+	Virtualized string
 }
 
 // Result is a Summary plus the stored document: redacted, with every

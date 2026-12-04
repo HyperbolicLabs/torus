@@ -22,6 +22,8 @@ import (
 
 var funcs = template.FuncMap{
 	"asset": asset,
+	"host":  hostLabel,
+	"isVM":  func(virt string) bool { return hostKind(strings.ToLower(virt)) == "vm" },
 	"gbps": func(v float64) string {
 		if v <= 0 {
 			return "–"

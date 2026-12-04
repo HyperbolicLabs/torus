@@ -84,9 +84,11 @@ func Host(ctx context.Context, o Options) (*v1alpha1.Host, *v1alpha1.Env, error)
 		Container:     inContainer(),
 		NCCLVariables: NCCLEnv(),
 	}
-	if v, err := exec.CommandContext(ctx, "systemd-detect-virt").Output(); err == nil {
-		env.Virtualized = strings.TrimSpace(string(v))
-	}
+	// systemd-detect-virt prints "none" and exits 1 on bare metal, so keep
+	// what it printed whatever its status: "none" is an answer, and an
+	// empty value means it couldn't run.
+	v, _ := exec.CommandContext(ctx, "systemd-detect-virt").Output()
+	env.Virtualized = strings.TrimSpace(string(v))
 	return h, env, nil
 }
 

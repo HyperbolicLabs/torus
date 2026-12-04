@@ -144,19 +144,23 @@ type submitResponse struct {
 
 // ResultCard is one entry of the public result list.
 type ResultCard struct {
-	ID                 string    `json:"id"`
-	SubmittedAt        time.Time `json:"submittedAt"`
-	SKU                string    `json:"sku"`
-	GPUsPerNode        int       `json:"gpusPerNode"`
-	Nodes              int       `json:"nodes"`
-	NCCLVersion        string    `json:"ncclVersion"`
-	Driver             string    `json:"driver"`
-	CPUModel           string    `json:"cpuModel,omitempty"`
-	CPUSockets         int       `json:"cpuSockets,omitempty"`
-	CPUCores           int       `json:"cpuCores,omitempty"`
-	MemoryBytes        int64     `json:"memoryBytes,omitempty"`
-	AllReducePeakBusBW float64   `json:"allReducePeakBusBwGBps"`
-	URL                string    `json:"url"`
+	ID          string    `json:"id"`
+	SubmittedAt time.Time `json:"submittedAt"`
+	SKU         string    `json:"sku"`
+	GPUsPerNode int       `json:"gpusPerNode"`
+	Nodes       int       `json:"nodes"`
+	NCCLVersion string    `json:"ncclVersion"`
+	Driver      string    `json:"driver"`
+	CPUModel    string    `json:"cpuModel,omitempty"`
+	CPUSockets  int       `json:"cpuSockets,omitempty"`
+	CPUCores    int       `json:"cpuCores,omitempty"`
+	MemoryBytes int64     `json:"memoryBytes,omitempty"`
+	// Host is "vm", "bare-metal" or "container"; omitted when the client
+	// didn't report it. Virtualization is the detector's own answer.
+	Host               string  `json:"host,omitempty"`
+	Virtualization     string  `json:"virtualization,omitempty"`
+	AllReducePeakBusBW float64 `json:"allReducePeakBusBwGBps"`
+	URL                string  `json:"url"`
 }
 
 // ResultDetail is one result. Submission is the stored document (redacted,
@@ -263,6 +267,7 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 	if m := sub.Hosts[0].Memory; m != nil {
 		ns.MemoryBytes = m.TotalBytes
 	}
+	ns.Virtualized = strings.ToLower(strings.TrimSpace(sub.Env.Virtualized))
 	id, status, created, err := h.st.Create(r.Context(), ns)
 	if errors.Is(err, store.ErrGone) {
 		httpx.WriteError(w, http.StatusGone, "this document was submitted and then deleted; run the benchmark again to submit a new result")
@@ -333,6 +338,8 @@ func (h *handler) listResults(w http.ResponseWriter, r *http.Request) {
 			CPUSockets:         s.CPUSockets,
 			CPUCores:           s.CPUCores,
 			MemoryBytes:        s.MemoryBytes,
+			Host:               hostKind(s.Virtualized),
+			Virtualization:     s.Virtualized,
 			AllReducePeakBusBW: s.AllReducePeakBusBW,
 			URL:                h.resultURL(r, s.ID),
 		})

@@ -14,7 +14,7 @@
   <h1>{{.SKU}} <span class="dim">{{.GPUsPerNode}} GPU{{if ne .GPUsPerNode 1}}s{{end}} × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}}</span></h1>
   <dl class="facts">
     <div><dt>GPU</dt><dd>{{or .Product .SKU}}<span class="meta">{{.GPUsPerNode}} per node × {{.Nodes}} node{{if ne .Nodes 1}}s{{end}}</span></dd></div>
-    <div><dt>CPU</dt><dd>{{with .CPU}}{{or $.CPUModel "Unidentified CPU"}}<span class="meta">{{if $.Env.Virtualized}}{{.Threads}} vCPUs, as the {{$.Env.Virtualized}} VM reports them{{else}}{{if .Sockets}}{{.Sockets}} socket{{if ne .Sockets 1}}s{{end}} · {{end}}{{if .Cores}}{{.Cores}} cores · {{end}}{{.Threads}} threads{{with .NUMANodes}} · {{.}} NUMA node{{if ne . 1}}s{{end}}{{end}}{{end}}</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
+    <div><dt>CPU</dt><dd>{{with .CPU}}{{or $.CPUModel "Unidentified CPU"}}<span class="meta">{{if isVM $.Env.Virtualized}}{{.Threads}} vCPUs, as the {{$.Env.Virtualized}} VM reports them{{else}}{{if .Sockets}}{{.Sockets}} socket{{if ne .Sockets 1}}s{{end}} · {{end}}{{if .Cores}}{{.Cores}} cores · {{end}}{{.Threads}} threads{{with .NUMANodes}} · {{.}} NUMA node{{if ne . 1}}s{{end}}{{end}}{{end}}</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
     <div><dt>Memory</dt><dd>{{with mem .MemoryBytes}}{{.}}<span class="meta">usable, per node</span>{{else}}<span class="withheld">Hidden by submitter</span>{{end}}</dd></div>
   </dl>
   {{if .Unranked}}
