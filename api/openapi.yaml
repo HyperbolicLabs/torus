@@ -293,14 +293,16 @@ paths:
         - name: limit
           in: query
           description: >-
-            Maximum number of items to return. Anonymous reads return at most
-            10 newest results; `total` says how many match. Every result stays
+            Maximum number of items to return. This list is public and the
+            same for everyone: at most the first 25 matching results, in the
+            requested order; `total` says how many match. Signed-in accounts
+            page through every result on the website. Every result stays
             reachable by its own URL.
           schema:
             type: integer
             minimum: 1
-            maximum: 10
-            default: 10
+            maximum: 25
+            default: 25
       responses:
         "200":
           description: OK.
