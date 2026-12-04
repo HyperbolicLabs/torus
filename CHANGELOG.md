@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/HyperbolicLabs/torus/compare/v0.8.0...v0.8.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **nccl:** find the all_reduce_perf_mpi build NGC containers ship ([#59](https://github.com/HyperbolicLabs/torus/issues/59)) ([dad625f](https://github.com/HyperbolicLabs/torus/commit/dad625fdbeec03cd5614709ca9b65769c2d7dc0b))
+
 ## [0.8.0](https://github.com/HyperbolicLabs/torus/compare/v0.7.0...v0.8.0) (2026-12-04)
 
 
