@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/HyperbolicLabs/torus/compare/v0.9.0...v0.9.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **api:** public result lists return up to 25 results ([#64](https://github.com/HyperbolicLabs/torus/issues/64)) ([9bbda98](https://github.com/HyperbolicLabs/torus/commit/9bbda983822d49e926aa4577961aa134ab1e0602))
+
 ## [0.9.0](https://github.com/HyperbolicLabs/torus/compare/v0.8.1...v0.9.0) (2026-12-04)
 
 
