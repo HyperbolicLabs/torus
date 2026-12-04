@@ -28,7 +28,6 @@ type NCCLOptions struct {
 	Iters     int
 	Warmup    *int // nccl-tests -w; nil for nccl.DefaultWarmup
 	TestsDir  string
-	CacheDir  string
 	Collect   collect.Options
 	Baseline  bool // multi-node only: also run intra-node all_reduce per host
 	Verbose   bool
@@ -59,7 +58,7 @@ func ncclSingle(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error
 	fmt.Fprintf(o.Log, "host %s: %d× %s, driver %s, CUDA %s\n",
 		Short(host.Digest), len(host.GPUs), host.GPUs[0].SKU, env.Driver, env.CUDA)
 
-	build, err := nccl.Resolve(ctx, nccl.ResolveOptions{Dir: o.TestsDir, CacheDir: o.CacheDir, Log: o.Log})
+	build, err := nccl.Resolve(nccl.ResolveOptions{Dir: o.TestsDir, Log: o.Log})
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +78,7 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 
 	// The nccl-tests binaries must be MPI-enabled and at the same path on
 	// every host; resolve them locally and verify remotely.
-	build, err := nccl.Resolve(ctx, nccl.ResolveOptions{Dir: o.TestsDir, CacheDir: o.CacheDir, NeedMPI: true, Log: o.Log})
+	build, err := nccl.Resolve(nccl.ResolveOptions{Dir: o.TestsDir, NeedMPI: true, Log: o.Log})
 	if err != nil {
 		return nil, err
 	}

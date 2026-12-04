@@ -124,8 +124,10 @@ type Env struct {
 	NCCLVersion string `json:"ncclVersion,omitempty"`
 	// NCCLTestsVersion is what the nccl-tests binary reports about itself.
 	NCCLTestsVersion string `json:"ncclTestsVersion,omitempty"`
-	// NCCLTestsSource is "pinned", "path" or "custom". Only pinned builds
-	// count toward headline per-SKU numbers.
+	// NCCLTestsSource is where the CLI found nccl-tests: "custom"
+	// (--nccl-tests-dir), "env" ($TORUS_NCCL_TESTS_DIR), "path" ($PATH) or
+	// "discovered" (a common build directory). "pinned", a build older CLIs
+	// made themselves, is still accepted. The version is NCCLTestsVersion.
 	NCCLTestsSource string            `json:"ncclTestsSource,omitempty"`
 	Virtualized     string            `json:"virtualized,omitempty"` // systemd-detect-virt
 	Container       bool              `json:"container"`

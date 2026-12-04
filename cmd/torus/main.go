@@ -85,7 +85,7 @@ func dispatch(ctx context.Context, args []string) error {
 		}
 		return writeJSON(os.Stdout, map[string]any{"host": h, "environment": env})
 	case "version":
-		fmt.Printf("torus %s (nccl-tests %s, %s/%s)\n", version, nccl.TestsRef, runtime.GOOS, runtime.GOARCH)
+		fmt.Printf("torus %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 		return nil
 	case "-h", "--help", "help":
 		fmt.Print(usage)
@@ -123,7 +123,7 @@ func benchNCCL(ctx context.Context, args []string) error {
 		maxBytes   = fs.String("max-bytes", "8G", "largest message size")
 		iters      = fs.Int("iters", 20, "iterations per message size")
 		warmup     = fs.Int("warmup", 0, "untimed iterations before each message size (default: a quarter of --iters on one host, half across hosts)")
-		testsDir   = fs.String("nccl-tests-dir", "", "use prebuilt nccl-tests binaries from this directory")
+		testsDir   = fs.String("nccl-tests-dir", "", "directory of nccl-tests binaries (or $"+nccl.EnvTestsDir+"); default: all_reduce_perf on $PATH, then common build directories")
 		noCPU      = fs.Bool("no-cpu", false, "omit CPU model from the submission")
 		noMem      = fs.Bool("no-memory", false, "omit memory size from the submission")
 		labels     = fs.String("label", "", "comma-separated key=value labels, e.g. rack=a12 (provider and region are reserved)")
@@ -184,7 +184,6 @@ func benchNCCL(ctx context.Context, args []string) error {
 		Iters:     *iters,
 		Warmup:    warmupIters,
 		TestsDir:  *testsDir,
-		CacheDir:  filepath.Join(cache, "torus"),
 		Collect:   collect.Options{IncludeCPU: !*noCPU, IncludeMemory: !*noMem},
 		Baseline:  *baseline,
 		Verbose:   *verbose,

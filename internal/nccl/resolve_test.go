@@ -2,6 +2,7 @@ package nccl
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,42 +12,44 @@ import (
 	"testing"
 )
 
-// fake is a host: which builds exist and whether each links MPI.
+// fake is a host: which directories hold nccl-tests and whether each links
+// MPI, what is on $PATH, the environment and the home directory.
 type fake struct {
-	pinned    map[bool]string // by MPI flavour; missing: the build fails
-	pinnedErr error
-	path      string // directory of all_reduce_perf on $PATH, or ""
-	mpi       map[string]bool
-	built     []bool // pinned flavours requested
+	mpi  map[string]bool   // directories with a usable all_reduce_perf
+	bad  map[string]string // directories with an unusable one, and why
+	path string            // directory of all_reduce_perf on $PATH, or ""
+	env  map[string]string
+	home string
 }
 
-func (f *fake) resolver(o ResolveOptions) resolver {
+func (f fake) resolver(o ResolveOptions) resolver {
 	return resolver{
 		ResolveOptions: o,
+		getenv:         func(k string) string { return f.env[k] },
 		lookPath: func(string) (string, error) {
 			if f.path == "" {
 				return "", exec.ErrNotFound
 			}
 			return filepath.Join(f.path, "all_reduce_perf"), nil
 		},
+		homeDir: func() (string, error) {
+			if f.home == "" {
+				return "", errors.New("no home")
+			}
+			return f.home, nil
+		},
 		inspect: func(dir string) (bool, error) {
+			if why, ok := f.bad[dir]; ok {
+				return false, errors.New(why)
+			}
 			mpi, ok := f.mpi[dir]
 			if !ok {
-				return false, errors.New("no all_reduce_perf in " + dir)
+				return false, fmt.Errorf("no all_reduce_perf in %s: %w", dir, os.ErrNotExist)
 			}
 			return mpi, nil
 		},
-		buildPinned: func(mpi bool) (string, error) {
-			f.built = append(f.built, mpi)
-			if d, ok := f.pinned[mpi]; ok {
-				return d, nil
-			}
-			return "", f.pinnedErr
-		},
 	}
 }
-
-var errNoHeaders = errors.New("NCCL headers (nccl.h) not found: install libnccl-dev\nmore detail")
 
 func TestResolve(t *testing.T) {
 	for _, c := range []struct {
@@ -55,40 +58,58 @@ func TestResolve(t *testing.T) {
 		opts    ResolveOptions
 		want    Build
 		wantErr []string // substrings, all required
+		notErr  []string // substrings that must not appear
 	}{{
-		name: "pinned preferred on one host",
-		host: fake{pinned: map[bool]string{false: "/c/build"}, path: "/usr/local/nccl-tests",
-			mpi: map[string]bool{"/c/build": false, "/usr/local/nccl-tests": true}},
-		want: Build{Dir: "/c/build", Source: SourcePinned},
-	}, {
-		// The RTX image: NCCL without headers, an MPI build on $PATH.
-		name: "falls back to an MPI build on $PATH, launched as MPI",
-		host: fake{pinnedErr: errNoHeaders, path: "/usr/local/nccl-tests", mpi: map[string]bool{"/usr/local/nccl-tests": true}},
-		want: Build{Dir: "/usr/local/nccl-tests", Source: SourcePath, MPI: true},
-	}, {
-		name: "across hosts the pinned build is the MPI flavour",
-		host: fake{pinned: map[bool]string{true: "/c/build-mpi"}, mpi: map[string]bool{"/c/build-mpi": true}},
-		opts: ResolveOptions{NeedMPI: true},
-		want: Build{Dir: "/c/build-mpi", Source: SourcePinned, MPI: true},
-	}, {
-		name:    "across hosts a plain build on $PATH is skipped with its reason",
-		host:    fake{pinnedErr: errors.New("MPI headers (mpi.h) not found"), path: "/opt/nt", mpi: map[string]bool{"/opt/nt": false}},
-		opts:    ResolveOptions{NeedMPI: true},
-		wantErr: []string{"pinned build v2.22.0: MPI headers (mpi.h) not found", "$PATH /opt/nt: built without MPI", "--nccl-tests-dir"},
-	}, {
-		name:    "nothing usable lists every reason, first line only",
-		host:    fake{pinnedErr: errNoHeaders},
-		wantErr: []string{"NCCL headers (nccl.h) not found: install libnccl-dev", "$PATH: no all_reduce_perf"},
-	}, {
 		name: "explicit directory wins and is inspected",
-		host: fake{pinned: map[bool]string{false: "/c/build"}, mpi: map[string]bool{"/mine": true, "/c/build": false}},
+		host: fake{path: "/usr/bin", mpi: map[string]bool{"/mine": true, "/usr/bin": false}},
 		opts: ResolveOptions{Dir: "/mine"},
 		want: Build{Dir: "/mine", Source: SourceCustom, MPI: true},
 	}, {
 		name:    "explicit directory that can't serve the run is an error, not a fallback",
-		host:    fake{pinned: map[bool]string{true: "/c/build-mpi"}, mpi: map[string]bool{"/mine": false, "/c/build-mpi": true}},
+		host:    fake{path: "/usr/bin", mpi: map[string]bool{"/mine": false, "/usr/bin": true}},
 		opts:    ResolveOptions{Dir: "/mine", NeedMPI: true},
 		wantErr: []string{"--nccl-tests-dir /mine: built without MPI"},
+	}, {
+		name: "the environment variable is next",
+		host: fake{env: map[string]string{EnvTestsDir: "/env/nt"}, path: "/usr/bin",
+			mpi: map[string]bool{"/env/nt": false, "/usr/bin": false}},
+		want: Build{Dir: "/env/nt", Source: SourceEnv},
+	}, {
+		name:    "a wrong environment variable is an error, not a fallback",
+		host:    fake{env: map[string]string{EnvTestsDir: "/env/nt"}, path: "/usr/bin", mpi: map[string]bool{"/usr/bin": false}},
+		wantErr: []string{EnvTestsDir + "=/env/nt: no all_reduce_perf"},
+	}, {
+		name: "then $PATH",
+		host: fake{path: "/usr/local/bin", mpi: map[string]bool{"/usr/local/bin": false, "/usr/local/nccl-tests/build": false}},
+		want: Build{Dir: "/usr/local/bin", Source: SourcePath},
+	}, {
+		// The Forge RTX image: no nccl-tests on $PATH, an MPI build in
+		// /usr/local/nccl-tests, launched through mpirun even on one host.
+		name: "then common build directories, in order",
+		host: fake{mpi: map[string]bool{"/usr/local/nccl-tests": true, "/opt/nccl-tests/build": false}},
+		want: Build{Dir: "/usr/local/nccl-tests", Source: SourceDiscovered, MPI: true},
+	}, {
+		name: "a checkout in the home directory",
+		host: fake{home: "/home/u", mpi: map[string]bool{"/home/u/nccl-tests/build": false}},
+		want: Build{Dir: "/home/u/nccl-tests/build", Source: SourceDiscovered},
+	}, {
+		name: "across hosts a plain build is skipped for an MPI one",
+		host: fake{path: "/usr/local/bin", mpi: map[string]bool{"/usr/local/bin": false, "/opt/nccl-tests/build": true}},
+		opts: ResolveOptions{NeedMPI: true},
+		want: Build{Dir: "/opt/nccl-tests/build", Source: SourceDiscovered, MPI: true},
+	}, {
+		name: "nothing found fails fast with where it looked and how to build",
+		host: fake{home: "/home/u"},
+		wantErr: []string{"nccl-tests not found (looked in $PATH, /usr/local/nccl-tests/build", "~/nccl-tests/build)",
+			"git clone https://github.com/NVIDIA/nccl-tests && make -C nccl-tests -j\n", "--nccl-tests-dir", EnvTestsDir},
+		notErr: []string{"MPI=1", "skipped"},
+	}, {
+		name: "unusable builds are listed with their reasons; across hosts it says how to build with MPI",
+		host: fake{path: "/usr/local/bin", mpi: map[string]bool{"/usr/local/bin": false},
+			bad: map[string]string{"/opt/nccl-tests/build": "/opt/nccl-tests/build/all_reduce_perf is not executable"}},
+		opts: ResolveOptions{NeedMPI: true},
+		wantErr: []string{"skipped /usr/local/bin: built without MPI", "skipped /opt/nccl-tests/build: /opt/nccl-tests/build/all_reduce_perf is not executable",
+			"make -C nccl-tests -j MPI=1", "same path on every host"},
 	}} {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := c.host.resolver(c.opts).resolve()
@@ -98,11 +119,13 @@ func TestResolve(t *testing.T) {
 				}
 				for _, w := range c.wantErr {
 					if !strings.Contains(err.Error(), w) {
-						t.Errorf("error %q lacks %q", err, w)
+						t.Errorf("error lacks %q:\n%s", w, err)
 					}
 				}
-				if strings.Contains(err.Error(), "more detail") {
-					t.Errorf("error repeats multi-line detail: %q", err)
+				for _, w := range c.notErr {
+					if strings.Contains(err.Error(), w) {
+						t.Errorf("error has %q:\n%s", w, err)
+					}
 				}
 				return
 			}
@@ -110,16 +133,6 @@ func TestResolve(t *testing.T) {
 				t.Fatalf("got %+v, %v; want %+v", got, err, c.want)
 			}
 		})
-	}
-}
-
-func TestResolveExplicitNeverBuilds(t *testing.T) {
-	f := fake{mpi: map[string]bool{"/mine": false}}
-	if _, err := f.resolver(ResolveOptions{Dir: "/mine"}).resolve(); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.built) != 0 {
-		t.Errorf("built pinned %v with an explicit directory", f.built)
 	}
 }
 

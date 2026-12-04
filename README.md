@@ -8,6 +8,12 @@ stay on your machine unless you choose to publish them.
 curl -fsSL https://torus.hyperbolic.ai/install.sh | sh -s -- bench --ui
 ```
 
+It needs nccl-tests on the host: torus uses the build on `PATH` or in a
+common location (`/usr/local/nccl-tests/build`, `/opt/nccl-tests/build`,
+`~/nccl-tests/build`), or one you name with `--nccl-tests-dir` or
+`TORUS_NCCL_TESTS_DIR`. If it finds none it stops and says how to build it;
+it never downloads or builds anything itself.
+
 This runs nccl-tests across all GPUs on the host, prints the results, saves
 them under your cache directory, and prints a link that shows them on the
 torus site. The result is encoded in the link's fragment (after `#`), which
