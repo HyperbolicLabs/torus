@@ -4,21 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/HyperbolicLabs/torus/internal/store"
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
+	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1/schematest"
 )
 
 func loadPayload(t *testing.T, name string) *v1alpha1.Submission {
 	t.Helper()
-	b, err := os.ReadFile("../../../testdata/payloads/" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := schematest.Payload(name)
 	var s v1alpha1.Submission
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)

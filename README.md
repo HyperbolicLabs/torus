@@ -93,7 +93,7 @@ docker run -d --name torus-pg -e POSTGRES_PASSWORD=torus -p 5432:5432 postgres:1
 TORUS_DATABASE_URL='postgres://postgres:torus@localhost:5432/postgres?sslmode=disable' \
 TORUS_PEPPER=dev-only-pepper \
 go run ./cmd/torus-server --base-url http://localhost:8080
-curl -X POST --data-binary @testdata/payloads/h200-sxm-8gpu.json localhost:8080/v1/submissions
+curl -X POST --data-binary @pkg/schema/v1alpha1/schematest/payloads/h200-sxm-8gpu.json localhost:8080/v1/submissions
 ```
 
 The admin API listens on `127.0.0.1:9090`. See

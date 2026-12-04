@@ -75,7 +75,7 @@ a GPU is usually a one-line PR:
    (NVLink, or PCIe for PCIe cards). Keep it round.
 3. Link the vendor datasheet for the number in the PR description.
 4. If you can, attach a `torus bench --json` payload from real hardware
-   and add it under `testdata/payloads/`.
+   and add it under `pkg/schema/v1alpha1/schematest/payloads/`.
 
 ## Changing the submission schema
 

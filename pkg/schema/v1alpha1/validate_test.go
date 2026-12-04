@@ -6,14 +6,13 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1/schematest"
 )
 
 func golden(t *testing.T, name string) *Submission {
 	t.Helper()
-	b, err := os.ReadFile("../../../testdata/payloads/" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := schematest.Payload(name)
 	var s Submission
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)

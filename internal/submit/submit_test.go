@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1"
+	"github.com/HyperbolicLabs/torus/pkg/schema/v1alpha1/schematest"
 )
 
 func TestSaveReceipt(t *testing.T) {
@@ -101,10 +102,7 @@ func TestPostValidatesFirst(t *testing.T) {
 
 func golden(t *testing.T) *v1alpha1.Submission {
 	t.Helper()
-	b, err := os.ReadFile("../../testdata/payloads/h200-sxm-8gpu.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := schematest.Payload("h200-sxm-8gpu.json")
 	var s v1alpha1.Submission
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)
