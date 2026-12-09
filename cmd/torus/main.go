@@ -45,7 +45,7 @@ Usage:
   torus bench [suite] [flags]   run a benchmark suite; results stay local
                                 unless you pass --submit
                                 --ui      print a link that shows the result
-                                          on the torus site, never uploaded
+                                          and lets you publish it from the page
                                 --submit  publish the result
                                 suites: nccl (default)
                                 multi-node: --hosts a,b | --hostfile f, or
@@ -249,15 +249,24 @@ func benchNCCL(ctx context.Context, args []string) error {
 		fmt.Fprintf(logw, "\nresult saved to %s\n", path)
 	}
 	if *ui {
-		v, err := share.FromSubmission(sub)
-		if err != nil {
+		link, err := share.PublishURL(*endpoint, sub)
+		switch {
+		case errors.Is(err, share.ErrTooLarge):
+			// Large inventories may still fit in a display-only link.
+			view, err := share.FromSubmission(sub)
+			if err != nil {
+				return err
+			}
+			link, err := share.URL(*endpoint, view)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(logw, "\nfull result too large for a publish link; view only:\n%s\n", link)
+		case err != nil:
 			return err
+		default:
+			fmt.Fprintf(logw, "\nprivate preview (anyone with this link can read and publish the full result):\n%s\n", link)
 		}
-		link, err := share.URL(*endpoint, v)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(logw, "\nview it (the result is inside the link and is never uploaded):\n%s\n", link)
 	}
 	if !*doSubmit {
 		if !*jsonOut {
@@ -285,9 +294,19 @@ func submitCmd(ctx context.Context, args []string) error {
 
 // linkCmd prints a view link for a result saved by an earlier run.
 func linkCmd(args []string) error {
-	endpoint, sub, err := savedResult(flag.NewFlagSet("link", flag.ContinueOnError), args)
+	fs := flag.NewFlagSet("link", flag.ContinueOnError)
+	publishable := fs.Bool("publishable", false, "include the full result for publication from the preview")
+	endpoint, sub, err := savedResult(fs, args)
 	if err != nil {
 		return err
+	}
+	if *publishable {
+		link, err := share.PublishURL(endpoint, sub)
+		if err != nil {
+			return err
+		}
+		fmt.Println(link)
+		return nil
 	}
 	v, err := share.FromSubmission(sub)
 	if err != nil {

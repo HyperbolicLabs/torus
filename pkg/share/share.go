@@ -2,8 +2,8 @@
 // torus web UI can show it without the result ever reaching a server:
 // browsers do not send the fragment (the part after '#') in requests.
 //
-// The fragment is base64url(deflate(JSON)) of a View: only what the page
-// draws, never digests, hostnames or NCCL variables.
+// View links contain only display data. Private publishable links contain the
+// full submission and use a separate fragment prefix.
 //
 // It is public so the hosted results service can import it. The API is
 // pre-1.0 and may change between minor releases.
@@ -17,7 +17,6 @@ import (
 	"errors"
 	"io"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/HyperbolicLabs/torus/pkg/cpuid"
@@ -98,9 +97,18 @@ func FromSubmission(s *v1alpha1.Submission) (*View, error) {
 
 // Encode returns the fragment for v.
 func Encode(v *View) (string, error) {
-	raw, err := json.Marshal(v)
+	return encode(v, 1<<20, MaxEncoded)
+}
+
+var ErrTooLarge = errors.New("share: result too large for a link")
+
+func encode(value any, maxRaw, maxEncoded int) (string, error) {
+	raw, err := json.Marshal(value)
 	if err != nil {
 		return "", err
+	}
+	if len(raw) > maxRaw {
+		return "", ErrTooLarge
 	}
 	var buf bytes.Buffer
 	zw, _ := flate.NewWriter(&buf, flate.BestCompression) // valid level: no error
@@ -111,8 +119,8 @@ func Encode(v *View) (string, error) {
 		return "", err
 	}
 	enc := base64.RawURLEncoding.EncodeToString(buf.Bytes())
-	if len(enc) > MaxEncoded {
-		return "", errors.New("share: result too large for a link")
+	if len(enc) > maxEncoded {
+		return "", ErrTooLarge
 	}
 	return enc, nil
 }
@@ -144,13 +152,27 @@ func Decode(frag string) (*View, error) {
 // URL is the view link for v on the torus site serving endpoint, which may
 // be the submissions API URL or the site root.
 func URL(endpoint string, v *View) (string, error) {
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "", errors.New("share: endpoint must be an absolute URL")
-	}
 	frag, err := Encode(v)
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSuffix(u.Scheme+"://"+u.Host, "/") + "/view#" + frag, nil
+	return fragmentURL(endpoint, frag)
+}
+
+// PublishURL carries the original submission for explicit anonymous publication.
+// Anyone with the link can read it. Use URL to share just the display data.
+func PublishURL(endpoint string, sub *v1alpha1.Submission) (string, error) {
+	frag, err := encode(sub, v1alpha1.DefaultLimits.MaxDocumentBytes, 1<<20)
+	if err != nil {
+		return "", err
+	}
+	return fragmentURL(endpoint, "submit."+frag)
+}
+
+func fragmentURL(endpoint, frag string) (string, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", errors.New("share: endpoint must be an absolute URL")
+	}
+	return u.Scheme + "://" + u.Host + "/view#" + frag, nil
 }
