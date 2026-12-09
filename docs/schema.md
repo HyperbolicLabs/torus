@@ -96,7 +96,10 @@ deployments cannot be linked.
 - RDMA NICs: device name (e.g. `mlx5_0`), link type and rate
 - kernel, OS name, driver, CUDA, NCCL and nccl-tests versions; whether the
   host is a VM (`systemd-detect-virt`) or a container
-- `NCCL_*` environment variables, because they change results. Values of
+- `NCCL_*` settings, because they change results: the environment
+  variables, plus what NCCL's own configuration files (`$NCCL_CONF_FILE` or
+  `~/.nccl.conf`, then `/etc/nccl.conf`) set for names the environment
+  leaves unset, as NCCL itself resolves them. Values of
   variables whose names contain `IFNAME`, `ADDR` or `HOST` are replaced with
   `<redacted>`
 - optional: CPU model, socket/core/thread counts (`--no-cpu` to omit) and

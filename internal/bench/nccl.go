@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -127,6 +128,12 @@ func ncclMulti(ctx context.Context, o NCCLOptions) (*v1alpha1.Submission, error)
 	for i, r := range inv {
 		if err := compatible(inv[0].host, inv[0].env, r.host, r.env); err != nil {
 			return nil, fmt.Errorf("%s: %w", hosts[i], err)
+		}
+		// The result records one set of NCCL settings, the first host's.
+		// A host whose own files or login environment give another set
+		// may run differently, which is worth knowing before comparing.
+		if !maps.Equal(r.env.NCCLVariables, inv[0].env.NCCLVariables) {
+			fmt.Fprintf(o.Log, "  note: NCCL settings on %s differ from %s; the result records the latter's\n", hosts[i], hosts[0])
 		}
 		sub.Hosts = append(sub.Hosts, r.host)
 		digests[i] = r.host.Digest
