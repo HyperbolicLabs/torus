@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/HyperbolicLabs/torus/compare/v0.9.2...v0.10.0) (2026-12-09)
+
+
+### Features
+
+* Adds Nix dev env flake ([#68](https://github.com/HyperbolicLabs/torus/issues/68)) ([b070c94](https://github.com/HyperbolicLabs/torus/commit/b070c940cbcb78e8fec557850ed2db6712e6ef71))
+* **collect:** record NCCL settings from NCCL's config files ([#72](https://github.com/HyperbolicLabs/torus/issues/72)) ([0871092](https://github.com/HyperbolicLabs/torus/commit/087109220b9bb5abd6791f2a90afbb40f11c1a08))
+
 ## [0.9.2](https://github.com/HyperbolicLabs/torus/compare/v0.9.1...v0.9.2) (2026-12-04)
 
 
