@@ -82,7 +82,7 @@ func Host(ctx context.Context, o Options) (*v1alpha1.Host, *v1alpha1.Env, error)
 		Driver:        smi.Driver,
 		CUDA:          smi.CUDA,
 		Container:     inContainer(),
-		NCCLVariables: NCCLEnv(),
+		NCCLVariables: NCCLSettings(),
 	}
 	// systemd-detect-virt prints "none" and exits 1 on bare metal, so keep
 	// what it printed whatever its status: "none" is an answer, and an
@@ -210,22 +210,79 @@ func inContainer() bool {
 	return os.Getenv("container") != ""
 }
 
-// NCCLEnv returns this process's NCCL_* settings, which materially affect
-// results. Values that may carry addresses are redacted.
+// NCCLEnv returns this process's NCCL_* environment variables, which
+// materially affect results. Values that may carry addresses are redacted.
 func NCCLEnv() map[string]string {
+	return redactNCCL(ncclSettings(os.Environ(), nil))
+}
+
+// NCCLSettings returns the NCCL_* settings NCCL uses on this host: the
+// environment, then the files NCCL itself reads for whatever the
+// environment leaves unset. Values that may carry addresses are redacted.
+func NCCLSettings() map[string]string {
+	home, _ := os.UserHomeDir()
+	return redactNCCL(ncclSettings(os.Environ(), ncclConfFiles(os.Getenv("NCCL_CONF_FILE"), home)))
+}
+
+// ncclConfFiles lists NCCL's configuration files in the order it reads
+// them (initEnv in NCCL's src/misc/param.cc): $NCCL_CONF_FILE, or else
+// ~/.nccl.conf, and then /etc/nccl.conf. NCCL before 2.23 doesn't know
+// NCCL_CONF_FILE and always reads ~/.nccl.conf.
+func ncclConfFiles(confFile, home string) []string {
+	var files []string
+	switch {
+	case confFile != "":
+		files = append(files, confFile)
+	case home != "":
+		files = append(files, filepath.Join(home, ".nccl.conf"))
+	}
+	return append(files, "/etc/nccl.conf")
+}
+
+// ncclSettings merges environ with the settings in files the way NCCL
+// does: it setenv()s each file line without overwriting, so the
+// environment beats every file, an earlier file beats a later one and a
+// name's first line in a file beats its later ones. Files that can't be
+// read are skipped, as NCCL skips them.
+func ncclSettings(environ, files []string) map[string]string {
 	m := map[string]string{}
-	for _, kv := range os.Environ() {
+	set := func(k, v string) {
+		if _, ok := m[k]; !ok && strings.HasPrefix(k, "NCCL_") {
+			m[k] = v
+		}
+	}
+	for _, kv := range environ {
 		k, v, _ := strings.Cut(kv, "=")
-		if !strings.HasPrefix(k, "NCCL_") {
+		set(k, v)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
 			continue
 		}
-		if strings.Contains(k, "IFNAME") || strings.Contains(k, "ADDR") || strings.Contains(k, "HOST") {
-			v = "<redacted>"
+		for _, line := range strings.Split(string(b), "\n") {
+			line = strings.TrimSuffix(line, "\r")
+			// NCCL's parser: a comment starts at column 0, the name is
+			// everything before the first '=', and nothing is trimmed.
+			if strings.HasPrefix(line, "#") {
+				continue
+			}
+			if k, v, ok := strings.Cut(line, "="); ok {
+				set(k, v)
+			}
 		}
-		m[k] = v
 	}
+	return m
+}
+
+func redactNCCL(m map[string]string) map[string]string {
 	if len(m) == 0 {
 		return nil
+	}
+	for k := range m {
+		if strings.Contains(k, "IFNAME") || strings.Contains(k, "ADDR") || strings.Contains(k, "HOST") {
+			m[k] = "<redacted>"
+		}
 	}
 	return m
 }
