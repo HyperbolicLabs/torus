@@ -95,7 +95,9 @@ deployments cannot be linked.
   limit; the `nvidia-smi topo -m` matrix
 - RDMA NICs: device name (e.g. `mlx5_0`), link type and rate
 - kernel, OS name, driver, CUDA, NCCL and nccl-tests versions; whether the
-  host is a VM (`systemd-detect-virt`) or a container
+  machine is a VM or bare metal (`systemd-detect-virt --vm`, or the CPU
+  flags and DMI vendor where that tool is missing), and whether the run
+  was inside a container
 - `NCCL_*` settings, because they change results: the environment
   variables, plus what NCCL's own configuration files (`$NCCL_CONF_FILE` or
   `~/.nccl.conf`, then `/etc/nccl.conf`) set for names the environment

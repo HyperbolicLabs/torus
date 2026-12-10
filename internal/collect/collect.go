@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -84,12 +85,60 @@ func Host(ctx context.Context, o Options) (*v1alpha1.Host, *v1alpha1.Env, error)
 		Container:     inContainer(),
 		NCCLVariables: NCCLSettings(),
 	}
+	env.Virtualized = virtualization(ctx)
+	return h, env, nil
+}
+
+// virtualization says what the machine is: "none" for bare metal, the
+// hypervisor's name for a VM, or "" when it can't tell. Env.Container
+// records a container separately, so this asks about the machine under
+// it: --vm keeps systemd-detect-virt from answering "docker" instead.
+func virtualization(ctx context.Context) string {
 	// systemd-detect-virt prints "none" and exits 1 on bare metal, so keep
 	// what it printed whatever its status: "none" is an answer, and an
 	// empty value means it couldn't run.
-	v, _ := exec.CommandContext(ctx, "systemd-detect-virt").Output()
-	env.Virtualized = strings.TrimSpace(string(v))
-	return h, env, nil
+	v, _ := exec.CommandContext(ctx, "systemd-detect-virt", "--vm").Output()
+	if s := strings.TrimSpace(string(v)); s != "" {
+		return s
+	}
+	// Slim container images don't ship systemd-detect-virt; the kernel
+	// still shows the machine through /proc and /sys.
+	return virtFromSystem(readTrim("/proc/cpuinfo"),
+		readTrim("/sys/class/dmi/id/sys_vendor"), readTrim("/sys/class/dmi/id/product_name"))
+}
+
+// dmiHypervisors maps text found in the DMI vendor or product name to
+// systemd-detect-virt's name for that hypervisor.
+var dmiHypervisors = []struct{ match, name string }{
+	{"kvm", "kvm"}, {"qemu", "kvm"}, {"openstack", "kvm"}, {"vmware", "vmware"},
+	{"microsoft corporation virtual", "microsoft"}, {"virtualbox", "oracle"}, {"innotek", "oracle"},
+	{"xen", "xen"}, {"amazon ec2", "amazon"}, {"google", "google"},
+	{"alibaba cloud", "kvm"}, {"parallels", "parallels"}, {"bhyve", "bhyve"},
+}
+
+// virtFromSystem is virtualization's fallback, from the contents of
+// /proc/cpuinfo and the DMI vendor and product name. DMI comes first: it
+// names the hypervisor, and a hypervisor can hide the CPU flag from its
+// guest. Bare metal is only claimed when the CPU flags are there to read
+// and none says hypervisor.
+func virtFromSystem(cpuinfo, sysVendor, productName string) string {
+	dmi := strings.ToLower(sysVendor + " " + productName)
+	for _, h := range dmiHypervisors {
+		if strings.Contains(dmi, h.match) {
+			return h.name
+		}
+	}
+	for _, line := range strings.Split(cpuinfo, "\n") {
+		key, val, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "flags" {
+			continue
+		}
+		if slices.Contains(strings.Fields(val), "hypervisor") {
+			return "vm-other" // systemd-detect-virt's name for an unrecognized hypervisor
+		}
+		return "none"
+	}
+	return ""
 }
 
 var ansi = regexp.MustCompile(`\x1b\[[0-9;]*m`)

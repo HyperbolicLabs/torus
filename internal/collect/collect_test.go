@@ -124,3 +124,22 @@ func TestNCCLConfFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestVirtFromSystem(t *testing.T) {
+	bare := "processor\t: 0\nflags\t\t: fpu vme sse2 avx512f\n"
+	guest := "processor\t: 0\nflags\t\t: fpu vme hypervisor sse2\n"
+	for _, c := range []struct{ name, cpuinfo, vendor, product, want string }{
+		{"bare metal", bare, "Supermicro", "SYS-A22GA-NBRT", "none"},
+		{"kvm by DMI", guest, "QEMU", "Standard PC (Q35 + ICH9, 2009)", "kvm"},
+		{"hypervisor hides the CPU flag", bare, "QEMU", "Standard PC", "kvm"},
+		{"cloud vendor", guest, "Alibaba Cloud", "Alibaba Cloud ECS", "kvm"},
+		{"unknown hypervisor", guest, "", "", "vm-other"},
+		{"a flag that only contains the word", "flags\t: fpu nohypervisorx\n", "", "", "none"},
+		{"no CPU flags to read", "processor\t: 0\nFeatures\t: fp asimd\n", "", "", ""},
+		{"nothing readable", "", "", "", ""},
+	} {
+		if got := virtFromSystem(c.cpuinfo, c.vendor, c.product); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
