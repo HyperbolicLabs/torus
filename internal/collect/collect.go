@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -84,12 +85,46 @@ func Host(ctx context.Context, o Options) (*v1alpha1.Host, *v1alpha1.Env, error)
 		Container:     inContainer(),
 		NCCLVariables: NCCLSettings(),
 	}
+	env.Virtualized = virtualization(ctx)
+	return h, env, nil
+}
+
+// virtualization says what the machine is: "none" for bare metal, the
+// hypervisor's name for a VM, or "" when it can't tell. Env.Container
+// records a container separately, so this asks about the machine under
+// it: --vm keeps systemd-detect-virt from answering "docker" instead.
+func virtualization(ctx context.Context) string {
 	// systemd-detect-virt prints "none" and exits 1 on bare metal, so keep
 	// what it printed whatever its status: "none" is an answer, and an
 	// empty value means it couldn't run.
-	v, _ := exec.CommandContext(ctx, "systemd-detect-virt").Output()
-	env.Virtualized = strings.TrimSpace(string(v))
-	return h, env, nil
+	v, _ := exec.CommandContext(ctx, "systemd-detect-virt", "--vm").Output()
+	if s := strings.TrimSpace(string(v)); s != "" {
+		return s
+	}
+	// Slim container images don't ship systemd-detect-virt. The CPU says
+	// the same thing to a container as to its host.
+	return virtFromCPU(readTrim("/proc/cpuinfo"))
+}
+
+// virtFromCPU is virtualization's fallback, from the contents of
+// /proc/cpuinfo. The "hypervisor" flag is CPUID leaf 1, ECX bit 31, which
+// the CPU vendors reserve for hypervisors: physical CPUs always clear it
+// and hypervisors set it for their guests. It doesn't name the
+// hypervisor, so a VM is "vm-other", systemd-detect-virt's name for one
+// it doesn't recognize. Where the flags can't be read (they are x86's)
+// the answer is "".
+func virtFromCPU(cpuinfo string) string {
+	for _, line := range strings.Split(cpuinfo, "\n") {
+		key, val, ok := strings.Cut(line, ":")
+		if !ok || strings.TrimSpace(key) != "flags" {
+			continue
+		}
+		if slices.Contains(strings.Fields(val), "hypervisor") {
+			return "vm-other"
+		}
+		return "none"
+	}
+	return ""
 }
 
 var ansi = regexp.MustCompile(`\x1b\[[0-9;]*m`)

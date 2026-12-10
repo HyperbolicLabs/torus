@@ -124,3 +124,17 @@ func TestNCCLConfFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestVirtFromCPU(t *testing.T) {
+	for _, c := range []struct{ name, cpuinfo, want string }{
+		{"bare metal", "processor\t: 0\nflags\t\t: fpu vme sse2 avx512f\n", "none"},
+		{"guest", "processor\t: 0\nflags\t\t: fpu vme hypervisor sse2\n", "vm-other"},
+		{"a flag that only contains the word", "flags\t: fpu nohypervisorx\n", "none"},
+		{"no CPU flags to read", "processor\t: 0\nFeatures\t: fp asimd\n", ""},
+		{"nothing readable", "", ""},
+	} {
+		if got := virtFromCPU(c.cpuinfo); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
