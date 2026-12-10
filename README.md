@@ -31,14 +31,17 @@ Nothing is sent anywhere unless you ask:
 
 ```sh
 torus bench                   # run, print, save locally
-torus bench --ui              # ... and print a view link (never uploaded)
+torus bench --ui              # print a private preview with a Publish button
 torus bench --json            # print the result document to stdout
 torus bench --submit          # publish to the public results
 torus submit RESULT.json      # publish a result you saved earlier
 torus link RESULT.json        # print a view link for a saved result
+torus link --publishable RESULT.json  # reopen the private publishable preview
 torus inventory               # just the hardware inventory
 torus bench --submit --anonymous   # publish without your account (see Signing in)
 ```
+
+Anyone with the private preview link can read and publish the full submission, including hardware digests and environment settings. Open it and click **Publish anonymously** to upload. Use `torus link RESULT.json` to share only the display data. Oversized runs get a display-only preview and can still be published with `torus submit`.
 
 `--no-cpu` and `--no-memory` leave those out of the result, the link and any
 submission; the site shows them as hidden.

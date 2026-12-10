@@ -1,7 +1,11 @@
 package share
 
 import (
+	"compress/flate"
+	"encoding/base64"
 	"encoding/json"
+	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -49,5 +53,33 @@ func TestDecodeRejects(t *testing.T) {
 		if _, err := Decode(frag); err == nil {
 			t.Errorf("Decode(%.10q) accepted", frag)
 		}
+	}
+}
+
+func TestPublishURLCarriesSubmission(t *testing.T) {
+	var want v1alpha1.Submission
+	if err := json.Unmarshal(schematest.Payload("h200-sxm-2x8gpu.json"), &want); err != nil {
+		t.Fatal(err)
+	}
+	link, err := PublishURL("https://torus.example/v1/submissions", &want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, ok := strings.CutPrefix(link, "https://torus.example/view#submit.")
+	if !ok {
+		t.Fatal("missing private preview prefix")
+	}
+	reader := flate.NewReader(base64.NewDecoder(base64.RawURLEncoding, strings.NewReader(encoded)))
+	defer reader.Close()
+	raw, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got v1alpha1.Submission
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Error("publishable preview lost submission data")
 	}
 }
