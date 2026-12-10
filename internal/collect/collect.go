@@ -101,40 +101,26 @@ func virtualization(ctx context.Context) string {
 	if s := strings.TrimSpace(string(v)); s != "" {
 		return s
 	}
-	// Slim container images don't ship systemd-detect-virt; the kernel
-	// still shows the machine through /proc and /sys.
-	return virtFromSystem(readTrim("/proc/cpuinfo"),
-		readTrim("/sys/class/dmi/id/sys_vendor"), readTrim("/sys/class/dmi/id/product_name"))
+	// Slim container images don't ship systemd-detect-virt. The CPU says
+	// the same thing to a container as to its host.
+	return virtFromCPU(readTrim("/proc/cpuinfo"))
 }
 
-// dmiHypervisors maps text found in the DMI vendor or product name to
-// systemd-detect-virt's name for that hypervisor.
-var dmiHypervisors = []struct{ match, name string }{
-	{"kvm", "kvm"}, {"qemu", "kvm"}, {"openstack", "kvm"}, {"vmware", "vmware"},
-	{"microsoft corporation virtual", "microsoft"}, {"virtualbox", "oracle"}, {"innotek", "oracle"},
-	{"xen", "xen"}, {"amazon ec2", "amazon"}, {"google", "google"},
-	{"alibaba cloud", "kvm"}, {"parallels", "parallels"}, {"bhyve", "bhyve"},
-}
-
-// virtFromSystem is virtualization's fallback, from the contents of
-// /proc/cpuinfo and the DMI vendor and product name. DMI comes first: it
-// names the hypervisor, and a hypervisor can hide the CPU flag from its
-// guest. Bare metal is only claimed when the CPU flags are there to read
-// and none says hypervisor.
-func virtFromSystem(cpuinfo, sysVendor, productName string) string {
-	dmi := strings.ToLower(sysVendor + " " + productName)
-	for _, h := range dmiHypervisors {
-		if strings.Contains(dmi, h.match) {
-			return h.name
-		}
-	}
+// virtFromCPU is virtualization's fallback, from the contents of
+// /proc/cpuinfo. The "hypervisor" flag is CPUID leaf 1, ECX bit 31, which
+// the CPU vendors reserve for hypervisors: physical CPUs always clear it
+// and hypervisors set it for their guests. It doesn't name the
+// hypervisor, so a VM is "vm-other", systemd-detect-virt's name for one
+// it doesn't recognize. Where the flags can't be read (they are x86's)
+// the answer is "".
+func virtFromCPU(cpuinfo string) string {
 	for _, line := range strings.Split(cpuinfo, "\n") {
 		key, val, ok := strings.Cut(line, ":")
 		if !ok || strings.TrimSpace(key) != "flags" {
 			continue
 		}
 		if slices.Contains(strings.Fields(val), "hypervisor") {
-			return "vm-other" // systemd-detect-virt's name for an unrecognized hypervisor
+			return "vm-other"
 		}
 		return "none"
 	}
