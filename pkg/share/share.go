@@ -100,6 +100,7 @@ func Encode(v *View) (string, error) {
 	return encode(v, 1<<20, MaxEncoded)
 }
 
+// ErrTooLarge means a result does not fit in a link.
 var ErrTooLarge = errors.New("share: result too large for a link")
 
 func encode(value any, maxRaw, maxEncoded int) (string, error) {
