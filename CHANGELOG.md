@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/HyperbolicLabs/torus/compare/v0.10.0...v0.11.0) (2026-12-10)
+
+
+### Features
+
+* **cli:** publish from private --ui previews ([#73](https://github.com/HyperbolicLabs/torus/issues/73)) ([004d681](https://github.com/HyperbolicLabs/torus/commit/004d6816044347e13670004b4e2e16e0f75d504e))
+
+
+### Bug Fixes
+
+* record VM or bare metal for runs inside a container ([#74](https://github.com/HyperbolicLabs/torus/issues/74)) ([4234cc4](https://github.com/HyperbolicLabs/torus/commit/4234cc4d388d4f7c72b632d587ca258f6322e6ce))
+
 ## [0.10.0](https://github.com/HyperbolicLabs/torus/compare/v0.9.2...v0.10.0) (2026-12-09)
 
 
